@@ -55,9 +55,10 @@ export class SqlUserAuthRepository implements UserAuthRepository {
     email: string;
     passwordHash: string;
     displayName: string;
+    grantPlatformAdmin?: boolean;
   }): Promise<AuthAccount> {
     const slug = slugify(input.tenantName, input.tenantId);
-    await this.db.batch([
+    const statements = [
       {
         sql: `insert into tenants (id, name, slug) values ($1, $2, $3) /* no-tenant */`,
         params: [input.tenantId, input.tenantName, slug],
@@ -78,11 +79,14 @@ export class SqlUserAuthRepository implements UserAuthRepository {
         sql: `insert into billing_settings (tenant_id) values ($1)`,
         params: [input.tenantId],
       },
-      {
+    ];
+    if (input.grantPlatformAdmin) {
+      statements.push({
         sql: `insert into platform_admins (user_id) values ($1) /* no-tenant */`,
         params: [input.userId],
-      },
-    ]);
+      });
+    }
+    await this.db.batch(statements);
     const created = await this.findByUserId(input.userId, input.tenantId);
     if (!created) throw new Error("Owner account insert returned no row");
     return created;

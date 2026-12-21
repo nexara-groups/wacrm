@@ -23,6 +23,7 @@ export interface UserAuthRepository {
     email: string;
     passwordHash: string;
     displayName: string;
+    grantPlatformAdmin?: boolean;
   }): Promise<AuthAccount>;
   createMemberAccount(input: {
     tenantId: TenantId;

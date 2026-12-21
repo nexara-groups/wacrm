@@ -24,11 +24,19 @@ interface Kpis {
 
 export function DashboardScreen() {
   const [kpis, setKpis] = useState<Kpis | null>(null);
+  const [canManageBroadcasts, setCanManageBroadcasts] = useState(false);
 
   useEffect(() => {
     void fetch("/api/dashboard")
       .then(async (response) => {
         if (response.ok) setKpis(await response.json());
+      })
+      .catch(() => undefined);
+    void fetch("/api/auth/me")
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = (await response.json()) as { permissions?: string[] };
+        setCanManageBroadcasts(Boolean(data.permissions?.includes("broadcasts:manage")));
       })
       .catch(() => undefined);
   }, []);
@@ -42,7 +50,7 @@ export function DashboardScreen() {
 
   const actions = [
     { href: "/inbox", label: "Open inbox", icon: IconInbox },
-    { href: "/broadcasts", label: "Create broadcast", icon: IconBroadcasts },
+    ...(canManageBroadcasts ? [{ href: "/broadcasts", label: "Create broadcast", icon: IconBroadcasts }] : []),
     { href: "/settings/whatsapp", label: "WhatsApp setup", icon: IconWhatsApp },
   ];
 

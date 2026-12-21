@@ -13,12 +13,16 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [allowPublicSignup, setAllowPublicSignup] = useState(false);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
     void fetch("/api/auth/bootstrap")
       .then((res) => res.json())
-      .then((data: { needsBootstrap?: boolean }) => setNeedsBootstrap(Boolean(data.needsBootstrap)))
+      .then((data: { needsBootstrap?: boolean; allowPublicSignup?: boolean }) => {
+        setNeedsBootstrap(Boolean(data.needsBootstrap));
+        setAllowPublicSignup(Boolean(data.allowPublicSignup));
+      })
       .catch(() => undefined);
   }, []);
 
@@ -67,11 +71,11 @@ export function LoginForm() {
           {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>
-      {needsBootstrap ? (
+      {needsBootstrap || allowPublicSignup ? (
         <p className="mt-4 text-sm text-white/65">
-          No workspace yet.{" "}
+          {needsBootstrap ? "No workspace yet." : "New to Nexara WACRM?"}{" "}
           <Link className="text-white underline" href="/signup">
-            Create the first workspace
+            Create a workspace
           </Link>
         </p>
       ) : null}

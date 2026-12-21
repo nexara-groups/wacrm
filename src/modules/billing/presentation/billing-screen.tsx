@@ -8,12 +8,23 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export function BillingScreen() {
   const [data, setData] = useState<{ wallet: { balance: number; rate: number }; transactions: Array<{ id: string; type: string; amount: number; createdAt: string }>; razorpayEnabled: boolean } | null>(null);
   const [amount, setAmount] = useState("100");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     void fetch("/api/billing").then(async (res) => {
       if (res.ok) setData(await res.json());
+      else setError("Billing is limited to workspace owners.");
     });
   }, []);
+
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <p className="text-[var(--t-3)]">Prepaid INR wallet, ledger, and local credit grants.</p>
+        <p className="rounded-lg border border-[var(--nx-error)]/30 bg-[var(--nx-error)]/8 p-3 text-sm text-[var(--nx-error)]">{error}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

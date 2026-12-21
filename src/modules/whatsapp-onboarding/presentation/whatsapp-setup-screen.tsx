@@ -21,6 +21,8 @@ interface Status {
 
 export function WhatsAppSetupScreen() {
   const [status, setStatus] = useState<Status | null>(null);
+  const [canConnect, setCanConnect] = useState(false);
+  const [canDisconnect, setCanDisconnect] = useState(false);
   const origin = useSyncExternalStore(subscribeOrigin, clientOrigin, () => "");
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "";
   const webhookUrl = `${configured || origin}/api/whatsapp/webhook`;
@@ -37,6 +39,14 @@ export function WhatsAppSetupScreen() {
       .then(async (response) => {
         if (!response.ok || cancelled) return;
         setStatus((await response.json()) as Status);
+      })
+      .catch(() => undefined);
+    void fetch("/api/auth/me")
+      .then(async (response) => {
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as { permissions?: string[] };
+        setCanConnect(Boolean(data.permissions?.includes("waba:connect")));
+        setCanDisconnect(Boolean(data.permissions?.includes("waba:disconnect")));
       })
       .catch(() => undefined);
     return () => {
@@ -81,7 +91,7 @@ export function WhatsAppSetupScreen() {
             In Meta App Dashboard → WhatsApp → Configuration, set the callback URL above and the verify token from
             META_WEBHOOK_VERIFY_TOKEN. Subscribe to messages.
           </p>
-          {status?.connected ? (
+          {status?.connected && canDisconnect ? (
             <Button variant="destructive" onClick={() => void disconnect()}>
               Disconnect
             </Button>
@@ -89,6 +99,7 @@ export function WhatsAppSetupScreen() {
         </CardContent>
       </Card>
 
+      {canConnect ? (
       <Card>
         <CardHeader>
           <CardTitle>Onboarding</CardTitle>
@@ -109,6 +120,7 @@ export function WhatsAppSetupScreen() {
           </Tabs>
         </CardContent>
       </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

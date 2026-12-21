@@ -13,10 +13,11 @@ npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
-1. Open [http://localhost:3000/signup](http://localhost:3000/signup) if the users table is empty and create the first workspace.
-2. Sign in at `/login`. The bootstrap owner is also a platform admin, so `/admin` is available.
-3. Grant local credits at `/settings/billing` before sending WhatsApp messages.
-4. Connect WhatsApp at `/settings/whatsapp`.
+1. Open [http://localhost:3000/signup](http://localhost:3000/signup) to create a workspace. The first account on an empty database becomes the platform admin.
+2. Sign in at `/login`. Later public signups create isolated tenants and do not receive `/admin` access.
+3. Owners and admins can add teammates at `/settings/team`.
+4. Grant local credits at `/settings/billing` before sending WhatsApp messages.
+5. Connect WhatsApp at `/settings/whatsapp`.
 
 ### Meta Embedded Signup (Dev Mode / App Review screencast)
 

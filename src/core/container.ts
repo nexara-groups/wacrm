@@ -54,6 +54,9 @@ import { AiAgentService } from "../modules/ai-agent/application/ai-agent-service
 import { SqlPublicApiRepository } from "../modules/public-api/infrastructure/sql-public-api-repository";
 import { PublicApiService } from "../modules/public-api/application/public-api-service";
 import { RateLimiter } from "./security/rate-limiter";
+import { SignupService } from "../modules/auth/application/signup-service";
+import { SqlTeamRepository } from "../modules/team/infrastructure/sql-team-repository";
+import { TeamService } from "../modules/team/application/team-service";
 import type { ContactCreated, InboundMessageReceived } from "./events/events";
 
 export interface Repositories {
@@ -90,6 +93,8 @@ export interface Services {
   readonly ai: AiAgentService;
   readonly publicApi: PublicApiService;
   readonly rateLimiter: RateLimiter;
+  readonly signup: SignupService;
+  readonly team: TeamService;
 }
 
 export interface CreateServicesOptions {
@@ -189,6 +194,8 @@ export function createServices(
     publicApi,
   );
   const rateLimiter = new RateLimiter(platform);
+  const signup = new SignupService(users, jwt, platform);
+  const team = new TeamService(new SqlTeamRepository(database), users, invitations, jwt, permissions);
   const ingestion = new WebhookIngestionService(
     inboxRepo,
     contactsRepo,
@@ -291,6 +298,8 @@ export function createServices(
     ai,
     publicApi,
     rateLimiter,
+    signup,
+    team,
   };
 }
 

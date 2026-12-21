@@ -525,6 +525,9 @@ body[data-material="neu"] [data-slot="button"].bg-primary {
 .nx-nav-item:hover .nx-ico-dev .right { transform: translateX(1.5px); }
 .nx-nav-item:hover .nx-ico-dev .slash { transform: rotate(-8deg); }
 
+.nx-nav-item:hover .nx-ico-team .front { transform: translateX(-0.8px); }
+.nx-nav-item:hover .nx-ico-team .back { transform: translateX(0.8px); }
+
 .nx-nav-item:hover .nx-ico-admin .shield { transform: scale(1.08); }
 .nx-nav-item:hover .nx-ico-admin .gleam { transform: translateX(0.6px); }
 

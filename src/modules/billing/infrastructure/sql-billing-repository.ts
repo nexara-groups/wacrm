@@ -126,14 +126,7 @@ export class SqlBillingRepository implements BillingRepository {
       `select user_id from platform_admins where user_id = $1 limit 1 /* no-tenant */`,
       [userId],
     );
-    if (rows[0]) return true;
-    const count = await this.db.query<{ count: number }>(`select count(*) as count from platform_admins /* no-tenant */`);
-    if (Number(count.rows[0]?.count ?? 0) > 0) return false;
-    const owner = await this.db.query<{ user_id: string }>(
-      `select user_id from profiles where user_id = $1 and role = 'owner' limit 1 /* no-tenant */`,
-      [userId],
-    );
-    return Boolean(owner.rows[0]);
+    return Boolean(rows[0]);
   }
 
   async listTenants(): Promise<Array<{ id: string; name: string; balance: number }>> {

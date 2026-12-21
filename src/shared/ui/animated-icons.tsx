@@ -137,6 +137,17 @@ export function IconDevelopers(props: IconProps) {
   );
 }
 
+export function IconTeam(props: IconProps) {
+  return (
+    <Svg {...props} className={cn("nx-ico-team", props.className)}>
+      <circle className="front" cx="9" cy="9" r="2.4" />
+      <path className="front" d="M4.8 17.2c.4-2.4 2.1-3.6 4.2-3.6s3.8 1.2 4.2 3.6" />
+      <circle className="back" cx="16.2" cy="9.4" r="2" />
+      <path className="back" d="M14.4 17.2c.3-1.7 1.4-2.7 3-2.7 1.2 0 2.2.6 2.7 1.7" />
+    </Svg>
+  );
+}
+
 export function IconAdmin(props: IconProps) {
   return (
     <Svg {...props} className={cn("nx-ico-admin", props.className)}>

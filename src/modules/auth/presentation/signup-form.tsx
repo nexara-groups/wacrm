@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 export function SignupForm() {
   const router = useRouter();
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [tenantName, setTenantName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -20,6 +21,7 @@ export function SignupForm() {
     void fetch("/api/auth/bootstrap")
       .then((res) => res.json())
       .then((data: { needsBootstrap?: boolean; allowPublicSignup?: boolean }) => {
+        setNeedsBootstrap(Boolean(data.needsBootstrap));
         setAllowed(Boolean(data.needsBootstrap || data.allowPublicSignup));
       })
       .catch(() => setAllowed(false));
@@ -29,7 +31,7 @@ export function SignupForm() {
     event.preventDefault();
     setPending(true);
     setError(null);
-    const response = await fetch("/api/auth/bootstrap", {
+    const response = await fetch(needsBootstrap ? "/api/auth/bootstrap" : "/api/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenantName, displayName, email, password }),
@@ -40,7 +42,7 @@ export function SignupForm() {
       setError(data.error ?? "Could not create the workspace.");
       return;
     }
-    router.push("/settings/whatsapp");
+    router.push("/dashboard");
     router.refresh();
   }
 
@@ -58,7 +60,7 @@ export function SignupForm() {
 
   return (
     <div>
-      <p className="text-xs tracking-[0.2em] text-[#66A0CC] uppercase">First workspace</p>
+      <p className="text-xs tracking-[0.2em] text-[#66A0CC] uppercase">{needsBootstrap ? "First workspace" : "New workspace"}</p>
       <h2 className="mt-2 text-2xl font-semibold text-white">Create workspace</h2>
       <form className="mt-6 space-y-4" onSubmit={onSubmit}>
         <div className="space-y-2">

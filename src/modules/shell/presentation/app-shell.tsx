@@ -17,6 +17,7 @@ import {
   IconInbox,
   IconMenu,
   IconSignOut,
+  IconTeam,
   IconTemplates,
   IconWhatsApp,
 } from "@/shared/ui/animated-icons";
@@ -35,19 +36,20 @@ const GROUPS = [
   {
     label: "Messaging",
     items: [
-      { href: "/templates", label: "Templates", icon: IconTemplates },
-      { href: "/broadcasts", label: "Broadcasts", icon: IconBroadcasts },
-      { href: "/automations", label: "Automations", icon: IconAutomations },
-      { href: "/ai-agent", label: "AI Agent", icon: IconAi },
+      { href: "/templates", label: "Templates", icon: IconTemplates, permission: "templates:read" },
+      { href: "/broadcasts", label: "Broadcasts", icon: IconBroadcasts, permission: "broadcasts:manage" },
+      { href: "/automations", label: "Automations", icon: IconAutomations, permission: "automations:manage" },
+      { href: "/ai-agent", label: "AI Agent", icon: IconAi, permission: "ai:manage" },
     ],
   },
   {
     label: "Configuration",
     items: [
       { href: "/settings/whatsapp", label: "WhatsApp Setup", icon: IconWhatsApp },
-      { href: "/settings/billing", label: "Billing", icon: IconBilling },
-      { href: "/settings/developers", label: "Developers", icon: IconDevelopers },
-      { href: "/admin", label: "Admin", icon: IconAdmin },
+      { href: "/settings/team", label: "Team", icon: IconTeam, permission: "users:read" },
+      { href: "/settings/billing", label: "Billing", icon: IconBilling, permission: "billing:manage" },
+      { href: "/settings/developers", label: "Developers", icon: IconDevelopers, permission: "api_keys:manage" },
+      { href: "/admin", label: "Admin", icon: IconAdmin, platformAdmin: true },
     ],
   },
 ];
@@ -63,6 +65,7 @@ const TITLES: Record<string, string> = {
   "/flows": "Flows",
   "/ai-agent": "AI Agent",
   "/settings/whatsapp": "WhatsApp Setup",
+  "/settings/team": "Team",
   "/settings/billing": "Billing",
   "/settings/developers": "Developers",
   "/admin": "Admin",
@@ -82,6 +85,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [userLabel, setUserLabel] = useState("Workspace");
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const title = useMemo(() => TITLES[pathname] ?? "Nexara WACRM", [pathname]);
 
   useEffect(() => {
@@ -95,8 +100,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     void fetch("/api/auth/me")
       .then(async (res) => {
         if (!res.ok) return;
-        const data = (await res.json()) as { user?: { email?: string; displayName?: string } };
+        const data = (await res.json()) as {
+          user?: { email?: string; displayName?: string };
+          permissions?: string[];
+          isPlatformAdmin?: boolean;
+        };
         setUserLabel(data.user?.displayName || data.user?.email || "Workspace");
+        setPermissions(data.permissions ?? []);
+        setIsPlatformAdmin(Boolean(data.isPlatformAdmin));
       })
       .catch(() => undefined);
   }, [pathname]);
@@ -121,7 +132,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div key={group.label}>
             <p className="mb-2 px-3 text-[11px] tracking-[0.16em] text-[var(--t-3)] uppercase">{group.label}</p>
             <div className="flex flex-col gap-1">
-              {group.items.map((item) => {
+              {group.items
+                .filter((item) => {
+                  if ("platformAdmin" in item && item.platformAdmin) return isPlatformAdmin;
+                  if ("permission" in item && item.permission) return permissions.includes(item.permission);
+                  return true;
+                })
+                .map((item) => {
                 const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
                 const Icon = item.icon;
                 return (
