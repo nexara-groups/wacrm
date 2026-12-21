@@ -1,7 +1,7 @@
 import type { TenantContext } from "../../../core/context";
 import type { DatabaseProvider, Row } from "../../../core/database";
 import type { BroadcastsRepository } from "../domain/repositories";
-import type { BroadcastRecord } from "../domain/types";
+import type { AudienceContact, AudienceFilter, BroadcastRecipientRow, BroadcastRecord } from "../domain/types";
 
 export class SqlBroadcastsRepository implements BroadcastsRepository {
   constructor(private readonly db: DatabaseProvider) {}
@@ -41,7 +41,7 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
         record.totalRecipients,
       ],
     );
-    return record;
+    return (await this.get(tenant, record.id)) ?? record;
   }
 
   async updateStatus(tenant: TenantContext, id: string, status: string, counts: Partial<BroadcastRecord> = {}): Promise<void> {
@@ -61,7 +61,7 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
   async addRecipients(tenant: TenantContext, broadcastId: string, contactIds: readonly string[]): Promise<void> {
     for (const contactId of contactIds) {
       await this.db.query(
-        `insert into broadcast_recipients (id, tenant_id, broadcast_id, contact_id, status) values ($1, $2, $3, $4, 'pending')`,
+        `insert into broadcast_recipients (id, tenant_id, broadcast_id, contact_id, status) values ($1, $2, $3, $4, 'queued')`,
         [crypto.randomUUID(), tenant.tenantId, broadcastId, contactId],
       );
     }
@@ -72,19 +72,100 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
       `select r.id, r.contact_id, c.phone, c.name
        from broadcast_recipients r
        join contacts c on c.id = r.contact_id and c.tenant_id = r.tenant_id
-       where r.tenant_id = $1 and r.broadcast_id = $2 and r.status = 'pending'`,
+       where r.tenant_id = $1 and r.broadcast_id = $2 and r.status in ('pending', 'queued')`,
       [tenant.tenantId, broadcastId],
     );
     return rows.map((row) => ({ id: row.id, contactId: row.contact_id, phone: row.phone, name: row.name }));
   }
 
+  async listRecipients(
+    tenant: TenantContext,
+    broadcastId: string,
+    filters: { status?: string; search?: string } = {},
+  ): Promise<BroadcastRecipientRow[]> {
+    const status = filters.status && filters.status !== "all" ? filters.status : null;
+    const search = filters.search?.trim() ? `%${filters.search.trim()}%` : null;
+    const { rows } = await this.db.query<RecipientRow>(
+      `select r.id, r.contact_id, c.name, c.phone, r.status, r.wamid, r.sent_at, r.delivered_at, r.read_at, r.error_message
+       from broadcast_recipients r
+       join contacts c on c.id = r.contact_id and c.tenant_id = r.tenant_id
+       where r.tenant_id = $1 and r.broadcast_id = $2
+         and ($3 is null or r.status = $3 or ($3 = 'queued' and r.status = 'pending'))
+         and ($4 is null or c.name like $4 or c.phone like $4)
+       order by c.name is null, c.name, c.phone`,
+      [tenant.tenantId, broadcastId, status, search],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      contactId: row.contact_id,
+      name: row.name,
+      phone: row.phone,
+      status: row.status === "pending" ? "queued" : row.status,
+      wamid: row.wamid,
+      sentAt: row.sent_at,
+      deliveredAt: row.delivered_at,
+      readAt: row.read_at,
+      errorMessage: row.error_message,
+    }));
+  }
+
   async markRecipient(tenant: TenantContext, recipientId: string, status: string, wamid?: string, error?: string): Promise<void> {
     await this.db.query(
-      `update broadcast_recipients set status = $3, wamid = coalesce($4, wamid), error_message = $5,
-         sent_at = case when $3 = 'sent' then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else sent_at end
+      `update broadcast_recipients set
+         status = $3,
+         wamid = coalesce($4, wamid),
+         error_message = $5,
+         sent_at = case when $3 in ('sent', 'delivered', 'read') then coalesce(sent_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) else sent_at end,
+         delivered_at = case when $3 in ('delivered', 'read') then coalesce(delivered_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) else delivered_at end,
+         read_at = case when $3 = 'read' then coalesce(read_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) else read_at end
        where tenant_id = $1 and id = $2`,
       [tenant.tenantId, recipientId, status, wamid ?? null, error ?? null],
     );
+  }
+
+  async updateRecipientByWamid(
+    tenant: TenantContext,
+    wamid: string,
+    status: string,
+    error?: string | null,
+  ): Promise<string | null> {
+    const { rows } = await this.db.query<{ id: string; broadcast_id: string; status: string }>(
+      `select id, broadcast_id, status from broadcast_recipients where tenant_id = $1 and wamid = $2 limit 1`,
+      [tenant.tenantId, wamid],
+    );
+    const current = rows[0];
+    if (!current) return null;
+    if (!shouldAdvance(current.status, status)) return current.broadcast_id;
+    await this.markRecipient(tenant, current.id, status, wamid, error ?? undefined);
+    return current.broadcast_id;
+  }
+
+  async refreshCounts(tenant: TenantContext, broadcastId: string): Promise<void> {
+    const { rows } = await this.db.query<{ status: string; count: number }>(
+      `select case when status = 'pending' then 'queued' else status end as status, count(*) as count
+       from broadcast_recipients
+       where tenant_id = $1 and broadcast_id = $2
+       group by case when status = 'pending' then 'queued' else status end`,
+      [tenant.tenantId, broadcastId],
+    );
+    const counts = Object.fromEntries(rows.map((row) => [row.status, Number(row.count)]));
+    const sent = (counts.sent ?? 0) + (counts.delivered ?? 0) + (counts.read ?? 0);
+    await this.updateStatus(tenant, broadcastId, (await this.get(tenant, broadcastId))?.status ?? "sent", {
+      sentCount: sent,
+      deliveredCount: (counts.delivered ?? 0) + (counts.read ?? 0),
+      readCount: counts.read ?? 0,
+      failedCount: counts.failed ?? 0,
+    });
+  }
+
+  async resetFailedRecipients(tenant: TenantContext, broadcastId: string): Promise<number> {
+    const result = await this.db.query(
+      `update broadcast_recipients
+       set status = 'queued', error_message = null, wamid = null
+       where tenant_id = $1 and broadcast_id = $2 and status = 'failed'`,
+      [tenant.tenantId, broadcastId],
+    );
+    return result.rowCount;
   }
 
   async dueBroadcasts(nowIso: string): Promise<Array<{ tenantId: string; id: string }>> {
@@ -97,32 +178,42 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
     return rows.map((row) => ({ tenantId: row.tenant_id, id: row.id }));
   }
 
-  async resolveAudience(tenant: TenantContext, filter: { type: string; tagId?: string; contactIds?: readonly string[] }) {
+  async resolveAudience(tenant: TenantContext, filter: AudienceFilter): Promise<AudienceContact[]> {
     if (filter.type === "contacts" && filter.contactIds?.length) {
-      const contacts = [];
+      const contacts: AudienceContact[] = [];
       for (const id of filter.contactIds) {
-        const { rows } = await this.db.query<{ id: string; phone: string; name: string | null }>(
-          `select id, phone, name from contacts where tenant_id = $1 and id = $2`,
+        const { rows } = await this.db.query<AudienceRow>(
+          `select id, phone, name, opted_out from contacts where tenant_id = $1 and id = $2`,
           [tenant.tenantId, id],
         );
-        if (rows[0]) contacts.push(rows[0]);
+        if (rows[0]) contacts.push(toAudience(rows[0]));
       }
       return contacts;
     }
-    if (filter.type === "tag" && filter.tagId) {
-      const { rows } = await this.db.query<{ id: string; phone: string; name: string | null }>(
-        `select c.id, c.phone, c.name from contacts c
-         join contact_tags ct on ct.contact_id = c.id and ct.tenant_id = c.tenant_id
-         where c.tenant_id = $1 and ct.tag_id = $2`,
-        [tenant.tenantId, filter.tagId],
-      );
-      return rows;
+    const tagIds = [...(filter.tagIds ?? []), ...(filter.tagId ? [filter.tagId] : [])];
+    if (filter.type === "tag" && tagIds.length > 0) {
+      const contacts: AudienceContact[] = [];
+      const seen = new Set<string>();
+      for (const tagId of tagIds) {
+        const { rows } = await this.db.query<AudienceRow>(
+          `select c.id, c.phone, c.name, c.opted_out from contacts c
+           join contact_tags ct on ct.contact_id = c.id and ct.tenant_id = c.tenant_id
+           where c.tenant_id = $1 and ct.tag_id = $2`,
+          [tenant.tenantId, tagId],
+        );
+        for (const row of rows) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+          contacts.push(toAudience(row));
+        }
+      }
+      return contacts;
     }
-    const { rows } = await this.db.query<{ id: string; phone: string; name: string | null }>(
-      `select id, phone, name from contacts where tenant_id = $1`,
+    const { rows } = await this.db.query<AudienceRow>(
+      `select id, phone, name, opted_out from contacts where tenant_id = $1`,
       [tenant.tenantId],
     );
-    return rows;
+    return rows.map(toAudience);
   }
 }
 
@@ -141,6 +232,27 @@ interface BroadcastRow extends Row {
   delivered_count: number;
   read_count: number;
   failed_count: number;
+  created_at?: string;
+}
+
+interface RecipientRow extends Row {
+  id: string;
+  contact_id: string;
+  name: string | null;
+  phone: string;
+  status: string;
+  wamid: string | null;
+  sent_at: string | null;
+  delivered_at: string | null;
+  read_at: string | null;
+  error_message: string | null;
+}
+
+interface AudienceRow extends Row {
+  id: string;
+  phone: string;
+  name: string | null;
+  opted_out?: number | null;
 }
 
 function toRecord(row: BroadcastRow): BroadcastRecord {
@@ -159,5 +271,29 @@ function toRecord(row: BroadcastRow): BroadcastRecord {
     deliveredCount: Number(row.delivered_count),
     readCount: Number(row.read_count),
     failedCount: Number(row.failed_count),
+    createdAt: row.created_at,
   };
+}
+
+function toAudience(row: AudienceRow): AudienceContact {
+  return {
+    id: row.id,
+    phone: row.phone,
+    name: row.name,
+    optedOut: Number(row.opted_out ?? 0) === 1,
+  };
+}
+
+const STATUS_RANK: Record<string, number> = {
+  pending: 0,
+  queued: 0,
+  sent: 1,
+  delivered: 2,
+  read: 3,
+  failed: 4,
+};
+
+function shouldAdvance(current: string, next: string): boolean {
+  if (next === "failed") return current !== "read";
+  return (STATUS_RANK[next] ?? 0) >= (STATUS_RANK[current] ?? 0);
 }

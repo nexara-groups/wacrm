@@ -8,7 +8,13 @@ import type { MetaMessagingClient } from "../../inbox/domain/types";
 import { timingSafeEqual } from "../../../shared/webhook-crypto";
 import type { BillingService } from "../../billing/application/billing-service";
 import type { BroadcastsRepository } from "../domain/repositories";
-import type { BroadcastRecord, BroadcastWriteInput } from "../domain/types";
+import { tryNormalizeE164 } from "../../contacts/domain/phone";
+import type {
+  AudiencePreview,
+  BroadcastRecipientRow,
+  BroadcastRecord,
+  BroadcastWriteInput,
+} from "../domain/types";
 
 export interface TokenCrypto {
   decrypt(payload: string): Promise<string>;
@@ -34,20 +40,85 @@ export class BroadcastsService {
     }
   }
 
-  async previewAudience(ctx: RequestContext, audience: BroadcastWriteInput["audience"]): Promise<Result<{ count: number }>> {
+  async previewAudience(ctx: RequestContext, audience: BroadcastWriteInput["audience"]): Promise<Result<AudiencePreview>> {
     try {
       const auth = this.require(ctx, "broadcasts:read");
-      const contacts = await this.broadcasts.resolveAudience({ tenantId: auth.tenantId }, audience);
-      return ok({ count: contacts.length });
+      return ok(await this.buildPreview(auth.tenantId, audience));
     } catch (error) {
       return err(toAppError(error));
     }
   }
 
+  async get(ctx: RequestContext, id: string): Promise<Result<BroadcastRecord>> {
+    try {
+      const auth = this.require(ctx, "broadcasts:read");
+      const record = await this.broadcasts.get({ tenantId: auth.tenantId }, id);
+      if (!record) throw AppError.notFound("Broadcast not found.");
+      return ok(record);
+    } catch (error) {
+      return err(toAppError(error));
+    }
+  }
+
+  async listRecipients(
+    ctx: RequestContext,
+    id: string,
+    filters?: { status?: string; search?: string },
+  ): Promise<Result<BroadcastRecipientRow[]>> {
+    try {
+      const auth = this.require(ctx, "broadcasts:read");
+      const record = await this.broadcasts.get({ tenantId: auth.tenantId }, id);
+      if (!record) throw AppError.notFound("Broadcast not found.");
+      return ok(await this.broadcasts.listRecipients({ tenantId: auth.tenantId }, id, filters));
+    } catch (error) {
+      return err(toAppError(error));
+    }
+  }
+
+  async exportRecipientsCsv(ctx: RequestContext, id: string): Promise<Result<string>> {
+    const listed = await this.listRecipients(ctx, id);
+    if (!listed.ok) return listed;
+    const header = "name,phone,status,sent_at,delivered_at,read_at,error";
+    const lines = listed.value.map((row) =>
+      [row.name ?? "", row.phone, row.status, row.sentAt ?? "", row.deliveredAt ?? "", row.readAt ?? "", row.errorMessage ?? ""]
+        .map(csvCell)
+        .join(","),
+    );
+    return ok([header, ...lines].join("\n"));
+  }
+
+  async retryFailed(ctx: RequestContext, id: string): Promise<Result<BroadcastRecord>> {
+    try {
+      const auth = this.require(ctx, "broadcasts:manage");
+      const record = await this.broadcasts.get({ tenantId: auth.tenantId }, id);
+      if (!record) throw AppError.notFound("Broadcast not found.");
+      const reset = await this.broadcasts.resetFailedRecipients({ tenantId: auth.tenantId }, id);
+      if (reset === 0) throw AppError.validation("There are no failed recipients to retry.");
+      await this.broadcasts.updateStatus({ tenantId: auth.tenantId }, id, "queued");
+      await this.enqueueOrRun(auth.tenantId, id);
+      const updated = await this.broadcasts.get({ tenantId: auth.tenantId }, id);
+      return ok(updated ?? record);
+    } catch (error) {
+      return err(toAppError(error));
+    }
+  }
+
+  async applyRecipientStatus(tenantId: string, wamid: string, status: string, error?: string | null): Promise<void> {
+    const mapped = status === "failed" ? "failed" : status;
+    if (!["sent", "delivered", "read", "failed"].includes(mapped)) return;
+    const broadcastId = await this.broadcasts.updateRecipientByWamid({ tenantId }, wamid, mapped, error);
+    if (broadcastId) await this.broadcasts.refreshCounts({ tenantId }, broadcastId);
+  }
+
   async create(ctx: RequestContext, input: BroadcastWriteInput): Promise<Result<BroadcastRecord>> {
     try {
       const auth = this.require(ctx, "broadcasts:manage");
-      const contacts = await this.broadcasts.resolveAudience({ tenantId: auth.tenantId }, input.audience);
+      if (!input.name.trim() || !input.templateName.trim()) {
+        throw AppError.validation("Campaign name and template are required.");
+      }
+      const preview = await this.buildPreview(auth.tenantId, input.audience);
+      const contacts = preview.recipients;
+      if (contacts.length === 0) throw AppError.validation("No eligible recipients remain after exclusions.");
       const scheduled = Boolean(input.scheduledAt && new Date(input.scheduledAt).getTime() > Date.now());
       const record = await this.broadcasts.create(
         { tenantId: auth.tenantId },
@@ -126,6 +197,7 @@ export class BroadcastsService {
       }
     }
     await this.broadcasts.updateStatus({ tenantId }, broadcastId, "sent", { sentCount: sent, failedCount: failed });
+    await this.broadcasts.refreshCounts({ tenantId }, broadcastId);
   }
 
   async processDue(): Promise<number> {
@@ -171,6 +243,31 @@ export class BroadcastsService {
     }
   }
 
+  private async buildPreview(tenantId: string, audience: BroadcastWriteInput["audience"]): Promise<AudiencePreview> {
+    const contacts = await this.broadcasts.resolveAudience({ tenantId }, audience);
+    const recipients: Array<{ id: string; name: string | null; phone: string }> = [];
+    const excluded: Array<{ id: string; name: string | null; phone: string; reason: string }> = [];
+    for (const contact of contacts) {
+      if (contact.optedOut) {
+        excluded.push({ id: contact.id, name: contact.name, phone: contact.phone, reason: "Opted out of broadcasts" });
+        continue;
+      }
+      if (!tryNormalizeE164(contact.phone)) {
+        excluded.push({ id: contact.id, name: contact.name, phone: contact.phone, reason: "Invalid phone number" });
+        continue;
+      }
+      recipients.push({ id: contact.id, name: contact.name, phone: contact.phone });
+    }
+    const wallet = await this.billing.getWalletRecord(tenantId);
+    return {
+      count: recipients.length,
+      rate: wallet.rate,
+      estimatedCost: Number((recipients.length * wallet.rate).toFixed(2)),
+      recipients,
+      excluded,
+    };
+  }
+
   private require(ctx: RequestContext, permission: Parameters<PermissionService["canInTenant"]>[1]) {
     if (!isAuthenticated(ctx)) throw AppError.unauthenticated();
     this.permissions.assertInTenant(ctx.user, permission, ctx.tenant.tenantId);
@@ -180,4 +277,9 @@ export class BroadcastsService {
 
 function toAppError(error: unknown): AppError {
   return error instanceof AppError ? error : AppError.database("Broadcast operation failed", error);
+}
+
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
 }

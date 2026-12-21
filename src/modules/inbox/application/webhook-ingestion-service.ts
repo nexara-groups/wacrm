@@ -5,6 +5,7 @@ import type { TemplatesService } from "../../templates/application/templates-ser
 import type { WabaConnectionRepository } from "../../whatsapp-onboarding/domain/repositories";
 import type { InboxRepository } from "../domain/repositories";
 import { composeRejectionReason } from "../../templates/domain/rejection-reason";
+import type { BroadcastsService } from "../../broadcasts/application/broadcasts-service";
 import type { MetaMessagingClient } from "../domain/types";
 
 export interface TokenCrypto {
@@ -20,7 +21,11 @@ interface WebhookPayload {
         metadata?: { phone_number_id?: string };
         contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         messages?: Array<Record<string, unknown>>;
-        statuses?: Array<{ id?: string; status?: string }>;
+        statuses?: Array<{
+          id?: string;
+          status?: string;
+          errors?: Array<{ message?: string; title?: string; error_data?: { details?: string } }>;
+        }>;
         event?: string;
         message_template_name?: string;
         message_template_language?: string;
@@ -39,6 +44,7 @@ export class WebhookIngestionService {
     private readonly contacts: ContactsRepository,
     private readonly connections: WabaConnectionRepository,
     private readonly templates: TemplatesService,
+    private readonly broadcasts: BroadcastsService,
     private readonly meta: MetaMessagingClient,
     private readonly crypto: TokenCrypto,
     private readonly storage: StorageProvider,
@@ -67,6 +73,12 @@ export class WebhookIngestionService {
         for (const status of value.statuses ?? []) {
           if (status.id && status.status) {
             await this.inbox.updateStatusByWamid({ tenantId }, status.id, status.status);
+            const failure =
+              status.errors?.[0]?.error_data?.details ??
+              status.errors?.[0]?.message ??
+              status.errors?.[0]?.title ??
+              null;
+            await this.broadcasts.applyRecipientStatus(tenantId, status.id, status.status, failure);
           }
         }
         for (const message of value.messages ?? []) {

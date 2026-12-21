@@ -72,6 +72,7 @@ describe("Inbox ingestion, 24h window, tenant isolation, deals", () => {
       new SqlContactsRepository(provider),
       connections,
       templates,
+      { applyRecipientStatus: async () => undefined } as never,
       fakeMessaging(),
       { decrypt: async (value) => value.replace("enc:", "") },
       new MemoryStorageProvider(),

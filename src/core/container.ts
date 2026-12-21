@@ -201,6 +201,7 @@ export function createServices(
     contactsRepo,
     wabaConnections,
     templates,
+    broadcasts,
     metaMessaging,
     crypto,
     storage,

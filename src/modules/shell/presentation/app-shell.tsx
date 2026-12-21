@@ -87,7 +87,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [userLabel, setUserLabel] = useState("Workspace");
   const [permissions, setPermissions] = useState<string[]>([]);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
-  const title = useMemo(() => TITLES[pathname] ?? "Nexara WACRM", [pathname]);
+  const title = useMemo(() => {
+    if (pathname.startsWith("/broadcasts/")) return "Broadcast";
+    return TITLES[pathname] ?? "Nexara WACRM";
+  }, [pathname]);
 
   useEffect(() => {
     void fetch("/api/inbox/conversations?filter=all")

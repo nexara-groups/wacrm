@@ -50,7 +50,7 @@ Configure `DB`, `NEXARA_KV`, `NEXARA_QUEUE`, and `MEDIA_BUCKET` in `wrangler.tom
 npx wrangler d1 migrations apply DB --remote
 npm run deploy
 
-Apply every file in `db/migrations/d1`, including `0007_template_rejection_reason.sql`, before relying on rejected-template reasons in production.
+Apply every file in `db/migrations/d1`, including `0007_template_rejection_reason.sql` and `0008_contact_opt_out.sql`, before relying on rejected-template reasons or broadcast opt-out exclusions in production.
 ```
 
 Schedule `/api/cron/broadcasts` with header `Authorization: Bearer $CRON_SECRET`. If `CRON_SECRET` is unset the route returns 503.

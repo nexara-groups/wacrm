@@ -17,6 +17,10 @@ export class BillingService {
     return this.billing.isPlatformAdmin(userId);
   }
 
+  async getWalletRecord(tenantId: string) {
+    return this.billing.getWallet({ tenantId });
+  }
+
   async getWallet(ctx: RequestContext): Promise<Result<{ wallet: WalletRecord; transactions: WalletTransaction[]; razorpayEnabled: boolean }>> {
     try {
       const auth = this.require(ctx, "billing:manage");
