@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored minified opus-recorder encoder worker (served statically).
     "public/opus/**",
+    // OpenNext / Wrangler deploy artifacts.
+    ".open-next/**",
+    ".wrangler/**",
   ]),
 ]);
 

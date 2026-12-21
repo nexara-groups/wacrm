@@ -12,7 +12,7 @@ const PUBLIC_PATHS = [
   "/brand",
 ];
 
-export function proxy(request: NextRequest) {
+export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   const session = request.cookies.get("nexara_session")?.value;
