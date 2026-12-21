@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 
 interface Conversation {
   id: string;
@@ -28,6 +27,11 @@ interface Message {
 interface QuickReply { id: string; title: string; body: string }
 
 const FILTERS = ["all", "unassigned", "mine", "open", "pending", "closed"] as const;
+
+function initials(name: string | null, phone: string) {
+  const source = name?.trim() || phone;
+  return source.slice(0, 2).toUpperCase();
+}
 
 export function InboxScreen() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
@@ -114,43 +118,56 @@ export function InboxScreen() {
   }
 
   return (
-    <div className="grid h-[calc(100vh-4rem)] grid-cols-1 gap-3 lg:grid-cols-[280px_1fr_260px]">
-      <aside className="overflow-auto rounded-xl border bg-card">
-        <div className="flex flex-wrap gap-1 border-b p-2">
+    <div className="grid h-[calc(100vh-9rem)] min-h-[520px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)_minmax(0,260px)]">
+      <aside className="nx-card overflow-auto rounded-[var(--m-radius)]">
+        <div className="flex gap-1 overflow-x-auto border-b border-[var(--hairline)] p-2">
           {FILTERS.map((item) => (
-            <button key={item} type="button" onClick={() => setFilter(item)}>
-              <Badge variant={filter === item ? "default" : "outline"}>{item}</Badge>
+            <button
+              key={item}
+              type="button"
+              className={`rounded-full px-3 py-1 text-xs capitalize ${filter === item ? "bg-[var(--fill-subtle)]" : ""}`}
+              onClick={() => setFilter(item)}
+            >
+              {item}
             </button>
           ))}
         </div>
+        {conversations.length === 0 ? <p className="p-4 text-sm text-[var(--t-3)]">No conversations yet.</p> : null}
         {conversations.map((conversation) => (
           <button
             key={conversation.id}
             type="button"
-            className="flex w-full items-start justify-between border-b px-3 py-2 text-left hover:bg-muted"
+            className="flex w-full items-start gap-3 border-b border-[var(--hairline)] px-3 py-3 text-left hover:bg-[var(--fill-subtle)]"
             onClick={() => void openThread(conversation.id)}
           >
-            <span>
-              <span className="block font-medium">{conversation.contactName || conversation.contactPhone}</span>
-              <span className="block text-xs text-muted-foreground">{conversation.lastMessageText}</span>
+            <span className="nx-icon-disc text-xs font-semibold">{initials(conversation.contactName, conversation.contactPhone)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{conversation.contactName || conversation.contactPhone}</span>
+              <span className="block truncate text-xs text-[var(--t-3)]">{conversation.lastMessageText}</span>
             </span>
-            {conversation.unreadCount > 0 ? <Badge>{conversation.unreadCount}</Badge> : null}
+            {conversation.unreadCount > 0 ? (
+              <span className="rounded-full bg-[var(--nx-action)] px-2 py-0.5 text-[11px] text-white">{conversation.unreadCount}</span>
+            ) : null}
           </button>
         ))}
       </aside>
-      <section className="flex flex-col rounded-xl border bg-card">
-        <div className="border-b p-3">
+      <section className="nx-card flex min-w-0 flex-col rounded-[var(--m-radius)]">
+        <div className="border-b border-[var(--hairline)] p-3">
           <p className="font-medium">{active?.contactName || "Select a conversation"}</p>
-          <p className="text-xs text-muted-foreground">{countdown}</p>
+          <p className="text-xs text-[var(--t-3)]">{countdown}</p>
           {!windowOpen && active ? (
-            <p className="mt-1 text-xs text-destructive">Session window closed. Send a template to re-open.</p>
+            <p className="mt-1 text-xs text-[var(--nx-error)]">Session window closed. Send a template to re-open.</p>
           ) : null}
         </div>
         <div className="flex-1 space-y-2 overflow-auto p-3">
           {messages.map((message) => (
             <div
               key={message.id}
-              className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${message.senderType === "agent" ? "ml-auto bg-[#2C3F5E] text-white" : "bg-muted"}`}
+              className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
+                message.senderType === "agent"
+                  ? "ml-auto bg-[var(--nx-primary)] text-white"
+                  : "bg-[var(--fill-subtle)] text-[var(--t-1)]"
+              }`}
             >
               {message.replyToWamid ? <p className="text-xs opacity-70">Reply</p> : null}
               {message.mediaUrl ? <a href={message.mediaUrl} className="underline">Media</a> : null}
@@ -159,9 +176,9 @@ export function InboxScreen() {
             </div>
           ))}
         </div>
-        <form className="space-y-2 border-t p-3" onSubmit={send}>
+        <form className="space-y-2 border-t border-[var(--hairline)] p-3" onSubmit={send}>
           {text.startsWith("/") ? (
-            <div className="rounded-lg border p-2 text-sm">
+            <div className="rounded-lg border border-[var(--hairline)] p-2 text-sm">
               {quickReplies
                 .filter((item) => item.title.includes(text.slice(1)) || item.body.includes(text.slice(1)))
                 .map((item) => (
@@ -171,8 +188,8 @@ export function InboxScreen() {
                 ))}
             </div>
           ) : null}
-          <div className="flex gap-2">
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message or / for quick replies" disabled={!windowOpen} />
+          <div className="flex flex-wrap gap-2">
+            <Input className="min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message or / for quick replies" disabled={!windowOpen} />
             <Button type="button" variant="outline" onClick={async () => {
               const res = await fetch("/api/ai/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: text || messages.at(-1)?.contentText || "Draft a reply" }) });
               const data = (await res.json()) as { text?: string };
@@ -180,9 +197,9 @@ export function InboxScreen() {
             }}>Draft with AI</Button>
             <Button type="submit" disabled={!windowOpen}>Send</Button>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <select
-              className="h-8 rounded-lg border px-2 text-sm"
+              className="h-11 rounded-lg border border-[var(--hairline)] bg-transparent px-2 text-sm"
               onChange={(e) => {
                 if (!activeId || !e.target.value) return;
                 void fetch(`/api/inbox/conversations/${activeId}/messages`, {
@@ -210,9 +227,9 @@ export function InboxScreen() {
           </div>
         </form>
       </section>
-      <aside className="overflow-auto rounded-xl border bg-card p-3 text-sm">
+      <aside className="nx-card overflow-auto rounded-[var(--m-radius)] p-4 text-sm">
         <h2 className="font-medium">Contact</h2>
-        <p>{active?.contactPhone}</p>
+        <p className="font-mono">{active?.contactPhone}</p>
         <h3 className="mt-3 font-medium">Notes</h3>
         {notes.map((note, index) => <p key={index}>{note.noteText}</p>)}
         <h3 className="mt-3 font-medium">Deals</h3>

@@ -62,8 +62,7 @@ export function TemplatesScreen() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[#2C3F5E]">Templates</h1>
-          <p className="text-muted-foreground">Sync Meta templates and submit new ones for approval.</p>
+          <p className="text-[var(--t-3)]">Sync Meta templates and submit new ones for approval.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => void fetch("/api/templates/sync", { method: "POST" }).then(() => load())}>
@@ -107,8 +106,8 @@ export function TemplatesScreen() {
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
               </div>
             </div>
-            <div className="rounded-xl bg-[#ece5dd] p-4">
-              <div className="rounded-lg bg-white p-3 text-sm shadow">
+            <div className="rounded-xl bg-[#dfe4ea] p-4">
+              <div className="ml-auto max-w-[90%] rounded-2xl bg-white p-3 text-sm text-[#111A24] shadow">
                 {form.headerContent ? <p className="font-medium">{form.headerContent}</p> : null}
                 <p>{form.bodyText.replace("{{1}}", "Alex")}</p>
                 {form.footerText ? <p className="mt-2 text-xs text-muted-foreground">{form.footerText}</p> : null}

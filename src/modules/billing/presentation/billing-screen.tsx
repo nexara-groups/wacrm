@@ -17,11 +17,11 @@ export function BillingScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Billing</h1>
+      <p className="text-[var(--t-3)]">Prepaid INR wallet, ledger, and local credit grants.</p>
       <Card>
         <CardHeader><CardTitle>Prepaid wallet (INR)</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          <p className="text-2xl font-semibold">₹{data?.wallet.balance ?? 0}</p>
+          <p className="nx-kpi text-4xl font-semibold">₹{data?.wallet.balance ?? 0}</p>
           <p className="text-sm text-muted-foreground">Per-message rate ₹{data?.wallet.rate ?? 1.5}</p>
           <div className="flex gap-2">
             <Input value={amount} onChange={(e) => setAmount(e.target.value)} />

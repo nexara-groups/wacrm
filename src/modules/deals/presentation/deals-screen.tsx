@@ -46,16 +46,15 @@ export function DealsScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Deals</h1>
-      <form className="flex gap-2" onSubmit={create}>
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New deal title" required />
+      <form className="flex flex-wrap gap-2" onSubmit={create}>
+        <Input className="max-w-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New deal title" required />
         <Button type="submit">Add deal</Button>
       </form>
-      <div className="grid gap-3 md:grid-cols-5">
+      <div className="flex snap-x gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-5 md:overflow-visible">
         {pipeline?.stages.map((stage) => (
           <div
             key={stage.id}
-            className="min-h-64 rounded-xl border bg-card p-3"
+            className="nx-card min-h-64 min-w-[220px] snap-start rounded-[var(--m-radius)] p-3 md:min-w-0"
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               const dealId = event.dataTransfer.getData("text/plain");
@@ -66,13 +65,16 @@ export function DealsScreen() {
               }).then(() => load());
             }}
           >
-            <p className="mb-2 font-medium" style={{ color: stage.color }}>{stage.name}</p>
+            <p className="mb-2 flex items-center gap-2 font-medium text-[var(--t-1)]">
+              <span className="size-2 rounded-full bg-[var(--nx-accent)]" />
+              {stage.name}
+            </p>
             {deals.filter((deal) => deal.stageId === stage.id).map((deal) => (
               <div
                 key={deal.id}
                 draggable
                 onDragStart={(event) => event.dataTransfer.setData("text/plain", deal.id)}
-                className="mb-2 cursor-move rounded-lg border bg-background p-2 text-sm"
+                className="mb-2 cursor-move rounded-xl border border-[var(--hairline)] bg-[var(--m-card)] p-3 text-sm"
               >
                 <p className="font-medium">{deal.title}</p>
                 <p className="text-xs text-muted-foreground">{deal.currency} {deal.value} · {deal.status}</p>

@@ -21,7 +21,7 @@ export function AdminScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Platform admin</h1>
+      <p className="text-[var(--t-3)]">Tenant overview, credit adjustments, and system stats.</p>
       <p>Tenants {data?.stats.tenants ?? 0} · Users {data?.stats.users ?? 0} · Messages {data?.stats.messages ?? 0}</p>
       {data?.tenants.map((tenant) => (
         <Card key={tenant.id}>

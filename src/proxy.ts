@@ -9,6 +9,7 @@ const PUBLIC_PATHS = [
   "/api/cron",
   "/api/v1",
   "/api/billing/razorpay/webhook",
+  "/brand",
 ];
 
 export function proxy(request: NextRequest) {
@@ -30,5 +31,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|brand/).*)"],
 };

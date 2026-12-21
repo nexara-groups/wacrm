@@ -24,7 +24,7 @@ export function AiAgentScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">AI Agent</h1>
+      <p className="text-[var(--t-3)]">Server-side model settings, spend caps, and knowledge base.</p>
       <Card>
         <CardHeader><CardTitle>Configuration</CardTitle></CardHeader>
         <CardContent className="space-y-2">

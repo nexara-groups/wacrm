@@ -46,7 +46,7 @@ export function BroadcastsScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Broadcasts</h1>
+      <p className="text-[var(--t-3)]">Create campaigns, preview the audience, and track delivery.</p>
       <Card>
         <CardHeader><CardTitle>Create broadcast</CardTitle></CardHeader>
         <CardContent>

@@ -21,8 +21,7 @@ interface Status {
 
 export function WhatsAppSetupScreen() {
   const [status, setStatus] = useState<Status | null>(null);
-  const webhookUrl =
-    typeof window === "undefined" ? "/api/whatsapp/webhook" : `${window.location.origin}/api/whatsapp/webhook`;
+  const webhookUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/api/whatsapp/webhook`;
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/whatsapp/onboarding/status");
@@ -51,8 +50,7 @@ export function WhatsAppSetupScreen() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#2C3F5E]">WhatsApp Setup & Business Profile</h1>
-        <p className="text-muted-foreground">
+        <p className="text-[var(--t-3)]">
           Connect a WhatsApp Business number with Meta Embedded Signup, then edit the public profile.
         </p>
       </div>

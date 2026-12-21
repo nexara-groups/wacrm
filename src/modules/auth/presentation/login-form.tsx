@@ -3,10 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function LoginForm() {
   const router = useRouter();
@@ -44,42 +42,39 @@ export function LoginForm() {
   }
 
   return (
-    <Card className="w-full max-w-md shadow-lg">
-      <CardHeader>
-        <p className="text-xs font-medium tracking-[0.2em] text-[#66A0CC] uppercase">Nexara WACRM</p>
-        <CardTitle className="text-2xl text-[#2C3F5E]">Sign in</CardTitle>
-        <CardDescription>Use your workspace email and password.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form className="space-y-4" onSubmit={onSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
-        {needsBootstrap ? (
-          <p className="mt-4 text-sm text-muted-foreground">
-            No workspace yet.{" "}
-            <Link className="text-[#2C3F5E] underline" href="/signup">
-              Create the first workspace
-            </Link>
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+    <div>
+      <p className="text-xs tracking-[0.2em] text-[#66A0CC] uppercase">Sign in</p>
+      <h2 className="mt-2 text-2xl font-semibold text-white">Welcome back</h2>
+      <p className="mt-1 text-sm text-white/65">Use your workspace email and password.</p>
+      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+        <div className="space-y-2">
+          <Label htmlFor="email" className="text-white/80">Email</Label>
+          <Input id="email" type="email" className="h-11 bg-white/8 text-white" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="password" className="text-white/80">Password</Label>
+          <Input
+            id="password"
+            type="password"
+            className="h-11 bg-white/8 text-white"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </div>
+        {error ? <p className="rounded-xl bg-[#B33A3A]/20 px-3 py-2 text-sm text-[#ffd4d4]">{error}</p> : null}
+        <button type="submit" className="nx-btn-primary h-11 w-full" disabled={pending}>
+          {pending ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      {needsBootstrap ? (
+        <p className="mt-4 text-sm text-white/65">
+          No workspace yet.{" "}
+          <Link className="text-white underline" href="/signup">
+            Create the first workspace
+          </Link>
+        </p>
+      ) : null}
+    </div>
   );
 }

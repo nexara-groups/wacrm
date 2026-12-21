@@ -212,7 +212,7 @@ export function BusinessProfileEditor({ connected }: { connected: boolean }) {
           />
         </div>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        {message ? <p className="text-sm text-[#2C3F5E]">{message}</p> : null}
+        {message ? <p className="text-sm text-[var(--nx-action)]">{message}</p> : null}
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={() => void sync()}>
             Sync from Meta
@@ -238,11 +238,11 @@ export function BusinessProfileEditor({ connected }: { connected: boolean }) {
           </div>
           <p className="font-medium">{profile.about || "About text"}</p>
           <p className="text-sm text-muted-foreground">{profile.description || "Business description"}</p>
-          <p className="text-xs uppercase tracking-wide text-[#66A0CC]">{profile.vertical}</p>
+          <p className="text-xs uppercase tracking-wide text-[var(--nx-action)]">{profile.vertical}</p>
           <p className="text-sm">{profile.address}</p>
           <p className="text-sm">{profile.email}</p>
           {profile.websites.filter(Boolean).map((site) => (
-            <p key={site} className="text-sm text-[#2C3F5E]">
+            <p key={site} className="text-sm text-[var(--nx-action)]">
               {site}
             </p>
           ))}

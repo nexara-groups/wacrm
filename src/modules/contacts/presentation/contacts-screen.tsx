@@ -84,8 +84,7 @@ export function ContactsScreen() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-[#2C3F5E]">Contacts</h1>
-          <p className="text-muted-foreground">Search, tag, import, and open a contact drawer.</p>
+          <p className="text-[var(--t-3)]">Search, tag, import, and open a contact drawer.</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => { window.location.href = "/api/contacts/export"; }}>
@@ -148,8 +147,8 @@ export function ContactsScreen() {
         </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <table className="w-full text-sm">
+      <div className="nx-card nx-table-wrap">
+        <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-muted/50 text-left">
             <tr>
               <th className="p-3">
@@ -179,7 +178,7 @@ export function ContactsScreen() {
                   />
                 </td>
                 <td className="p-3">
-                  <button type="button" className="text-[#2C3F5E] underline" onClick={() => void openDetail(contact.id)}>
+                  <button type="button" className="text-[var(--nx-action)] underline" onClick={() => void openDetail(contact.id)}>
                     {contact.name || "Unnamed"}
                   </button>
                 </td>
@@ -217,7 +216,7 @@ export function ContactsScreen() {
       </Card>
 
       {detail ? (
-        <div className="fixed inset-y-0 right-0 z-20 w-full max-w-md overflow-auto border-l bg-card p-5 shadow-xl">
+        <div className="nx-drawer fixed inset-y-0 right-0 z-20 w-full max-w-md overflow-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold">{detail.name || detail.phone}</h2>
             <Button variant="ghost" onClick={() => setDetail(null)}>Close</Button>

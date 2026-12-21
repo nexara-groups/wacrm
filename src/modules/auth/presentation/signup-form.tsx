@@ -3,10 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function SignupForm() {
   const router = useRouter();
@@ -48,58 +46,42 @@ export function SignupForm() {
 
   if (allowed === false) {
     return (
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Signup is closed</CardTitle>
-          <CardDescription>Ask a workspace owner for an invitation link.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link className="text-[#2C3F5E] underline" href="/login">
-            Back to sign in
-          </Link>
-        </CardContent>
-      </Card>
+      <div>
+        <h2 className="text-2xl font-semibold text-white">Signup is closed</h2>
+        <p className="mt-2 text-sm text-white/65">Ask a workspace owner for an invitation link.</p>
+        <Link className="mt-4 inline-block text-white underline" href="/login">
+          Back to sign in
+        </Link>
+      </div>
     );
   }
 
   return (
-    <Card className="w-full max-w-md shadow-lg">
-      <CardHeader>
-        <p className="text-xs font-medium tracking-[0.2em] text-[#66A0CC] uppercase">Nexara WACRM</p>
-        <CardTitle className="text-2xl text-[#2C3F5E]">Create workspace</CardTitle>
-        <CardDescription>This first-run setup is available while the database has no users.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form className="space-y-4" onSubmit={onSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="tenantName">Workspace name</Label>
-            <Input id="tenantName" value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="displayName">Your name</Label>
-            <Input id="displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full" disabled={pending || allowed === null}>
-            {pending ? "Creating…" : "Create workspace"}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <div>
+      <p className="text-xs tracking-[0.2em] text-[#66A0CC] uppercase">First workspace</p>
+      <h2 className="mt-2 text-2xl font-semibold text-white">Create workspace</h2>
+      <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+        <div className="space-y-2">
+          <Label htmlFor="tenantName" className="text-white/80">Workspace name</Label>
+          <Input id="tenantName" className="h-11 bg-white/8 text-white" value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="displayName" className="text-white/80">Your name</Label>
+          <Input id="displayName" className="h-11 bg-white/8 text-white" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="email" className="text-white/80">Email</Label>
+          <Input id="email" type="email" className="h-11 bg-white/8 text-white" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="password" className="text-white/80">Password</Label>
+          <Input id="password" type="password" minLength={8} className="h-11 bg-white/8 text-white" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </div>
+        {error ? <p className="rounded-xl bg-[#B33A3A]/20 px-3 py-2 text-sm text-[#ffd4d4]">{error}</p> : null}
+        <button type="submit" className="nx-btn-primary h-11 w-full" disabled={pending || allowed === null}>
+          {pending ? "Creating…" : "Create workspace"}
+        </button>
+      </form>
+    </div>
   );
 }

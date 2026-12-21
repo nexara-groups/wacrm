@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Inbox, Users, Kanban, MessageSquare } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface Kpis {
@@ -24,35 +26,55 @@ export function DashboardScreen() {
   }, []);
 
   const cards = [
-    ["Open conversations", kpis?.openConversations ?? "—"],
-    ["Contacts", kpis?.totalContacts ?? "—"],
-    ["Pipeline value", kpis ? `$${kpis.pipelineValue}` : "—"],
-    ["Inbound / outbound", kpis ? `${kpis.inboundMessages} / ${kpis.outboundMessages}` : "—"],
+    { label: "Open conversations", value: kpis?.openConversations ?? "—", icon: Inbox },
+    { label: "Contacts", value: kpis?.totalContacts ?? "—", icon: Users },
+    { label: "Pipeline value", value: kpis ? `₹${kpis.pipelineValue}` : "—", icon: Kanban },
+    { label: "Inbound / outbound", value: kpis ? `${kpis.inboundMessages} / ${kpis.outboundMessages}` : "—", icon: MessageSquare },
   ];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Dashboard</h1>
-      <div className="grid gap-4 md:grid-cols-4">
-        {cards.map(([label, value]) => (
-          <Card key={label}>
-            <CardHeader>
-              <CardTitle className="text-sm text-muted-foreground">{label}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-2xl font-semibold text-[#2C3F5E]">{value}</CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Card key={card.label} className="nx-card rounded-[var(--m-radius)]">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-sm text-[var(--t-3)]">{card.label}</CardTitle>
+                <span className="nx-icon-disc"><Icon className="size-4" /></span>
+              </CardHeader>
+              <CardContent className="nx-kpi text-3xl font-semibold">{card.value}</CardContent>
+            </Card>
+          );
+        })}
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent activity</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          {(kpis?.recentActivity ?? []).map((item) => (
-            <p key={item.id}>{item.text} · {item.at}</p>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)]">
+        <Card className="nx-card rounded-[var(--m-radius)]">
+          <CardHeader>
+            <CardTitle>Recent activity</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {(kpis?.recentActivity ?? []).length === 0 ? (
+              <p className="text-[var(--t-3)]">No activity yet. Connect WhatsApp and start a conversation.</p>
+            ) : (
+              (kpis?.recentActivity ?? []).map((item) => (
+                <p key={item.id}>{item.text} · {item.at}</p>
+              ))
+            )}
+          </CardContent>
+        </Card>
+        <div className="grid gap-3">
+          {[
+            ["/inbox", "Open inbox"],
+            ["/broadcasts", "Create broadcast"],
+            ["/settings/whatsapp", "WhatsApp setup"],
+          ].map(([href, label]) => (
+            <Link key={href} href={href} className="nx-card rounded-[var(--m-radius)] px-4 py-4 text-sm font-medium">
+              {label}
+            </Link>
           ))}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

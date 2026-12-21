@@ -29,7 +29,7 @@ export function AutomationsScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Automations & Flows</h1>
+      <p className="text-[var(--t-3)]">Rules, step flows, and execution history.</p>
       <Card>
         <CardHeader><CardTitle>New rule</CardTitle></CardHeader>
         <CardContent>

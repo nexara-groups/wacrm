@@ -23,7 +23,7 @@ export function DevelopersScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold text-[#2C3F5E]">Developers</h1>
+      <p className="text-[var(--t-3)]">API keys and outbound webhooks.</p>
       <Card>
         <CardHeader><CardTitle>API keys</CardTitle></CardHeader>
         <CardContent className="space-y-2">
