@@ -10,8 +10,10 @@ export async function POST(request: Request) {
     if (!body.email || !body.password) {
       return jsonError(AppError.validation("Email and password are required."));
     }
-    const { auth } = await getServices();
-    const session = await auth.login({ email: body.email, password: body.password });
+    const services = await getServices();
+    const limited = await services.rateLimiter.hit(`login:${body.email.toLowerCase()}`, 10, 60);
+    if (!limited.allowed) return jsonError(AppError.forbidden("Too many login attempts. Try again shortly."));
+    const session = await services.auth.login({ email: body.email, password: body.password });
     const response = NextResponse.json({ user: session.user });
     response.cookies.set(SESSION_COOKIE, session.accessToken, {
       httpOnly: true,

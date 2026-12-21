@@ -24,8 +24,22 @@ export interface WhatsAppWebhookReceived extends DomainEvent {
   readonly payload: unknown;
 }
 
+export interface ContactCreated extends DomainEvent {
+  readonly type: "ContactCreated";
+  readonly contactId: string;
+}
+
+export interface InboundMessageReceived extends DomainEvent {
+  readonly type: "InboundMessageReceived";
+  readonly contactId: string;
+  readonly conversationId: string;
+  readonly text: string;
+}
+
 export type KnownEvent =
   | UserCreated
   | WhatsAppConnected
   | WhatsAppDisconnected
-  | WhatsAppWebhookReceived;
+  | WhatsAppWebhookReceived
+  | ContactCreated
+  | InboundMessageReceived;

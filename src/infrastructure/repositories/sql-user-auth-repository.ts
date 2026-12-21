@@ -78,6 +78,10 @@ export class SqlUserAuthRepository implements UserAuthRepository {
         sql: `insert into billing_settings (tenant_id) values ($1)`,
         params: [input.tenantId],
       },
+      {
+        sql: `insert into platform_admins (user_id) values ($1) /* no-tenant */`,
+        params: [input.userId],
+      },
     ]);
     const created = await this.findByUserId(input.userId, input.tenantId);
     if (!created) throw new Error("Owner account insert returned no row");

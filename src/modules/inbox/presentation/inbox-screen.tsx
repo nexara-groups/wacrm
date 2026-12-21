@@ -173,6 +173,11 @@ export function InboxScreen() {
           ) : null}
           <div className="flex gap-2">
             <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message or / for quick replies" disabled={!windowOpen} />
+            <Button type="button" variant="outline" onClick={async () => {
+              const res = await fetch("/api/ai/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: text || messages.at(-1)?.contentText || "Draft a reply" }) });
+              const data = (await res.json()) as { text?: string };
+              if (data.text) setText(data.text);
+            }}>Draft with AI</Button>
             <Button type="submit" disabled={!windowOpen}>Send</Button>
           </div>
           <div className="flex gap-2">

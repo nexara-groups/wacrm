@@ -6,6 +6,7 @@ import type { StorageProvider } from "../../../core/storage";
 import type { WabaConnectionRepository } from "../../whatsapp-onboarding/domain/repositories";
 import type { InboxRepository } from "../domain/repositories";
 import type { MessageRecord, MetaMessagingClient } from "../domain/types";
+import type { BillingService } from "../../billing/application/billing-service";
 
 export interface TokenCrypto {
   decrypt(payload: string): Promise<string>;
@@ -21,6 +22,7 @@ export class WhatsAppDispatchService {
     private readonly permissions: PermissionService,
     private readonly crypto: TokenCrypto,
     private readonly storage: StorageProvider,
+    private readonly billing?: BillingService,
   ) {}
 
   async sendText(ctx: RequestContext, conversationId: string, body: string, replyTo?: string) {
@@ -67,21 +69,29 @@ export class WhatsAppDispatchService {
       const conversation = await this.requireConversation(auth.tenantId, conversationId);
       const connection = await this.requireConnection(auth.tenantId);
       const token = await this.crypto.decrypt(connection.encryptedAccessToken);
-      const wamid = await this.meta.sendTemplate(
-        connection.phoneNumberId,
-        token,
-        conversation.contactPhone.replace(/^\+/, ""),
-        name,
-        language,
-        components,
-      );
-      const message = await this.persistOutbound(auth.tenantId, conversation.id, auth.userId, {
-        wamid,
-        contentType: "template",
-        contentText: name,
-        templateName: name,
-      });
-      return ok(message);
+      const referenceId = crypto.randomUUID();
+      const rate = this.billing ? await this.billing.reserveForSend(auth.tenantId, referenceId) : 0;
+      try {
+        const wamid = await this.meta.sendTemplate(
+          connection.phoneNumberId,
+          token,
+          conversation.contactPhone.replace(/^\+/, ""),
+          name,
+          language,
+          components,
+        );
+        if (this.billing) await this.billing.capture(auth.tenantId, rate, referenceId);
+        const message = await this.persistOutbound(auth.tenantId, conversation.id, auth.userId, {
+          wamid,
+          contentType: "template",
+          contentText: name,
+          templateName: name,
+        });
+        return ok(message);
+      } catch (error) {
+        if (this.billing) await this.billing.refund(auth.tenantId, rate, referenceId);
+        throw error;
+      }
     } catch (error) {
       return err(toAppError(error));
     }
@@ -145,13 +155,21 @@ export class WhatsAppDispatchService {
       this.assertWindow(conversation.lastCustomerMessageAt);
       const connection = await this.requireConnection(auth.tenantId);
       const token = await this.crypto.decrypt(connection.encryptedAccessToken);
-      const sent = await send(
-        connection.phoneNumberId,
-        token,
-        conversation.contactPhone.replace(/^\+/, ""),
-        auth.tenantId,
-      );
-      return ok(await this.persistOutbound(auth.tenantId, conversation.id, auth.userId, sent));
+      const referenceId = crypto.randomUUID();
+      const rate = this.billing ? await this.billing.reserveForSend(auth.tenantId, referenceId) : 0;
+      try {
+        const sent = await send(
+          connection.phoneNumberId,
+          token,
+          conversation.contactPhone.replace(/^\+/, ""),
+          auth.tenantId,
+        );
+        if (this.billing) await this.billing.capture(auth.tenantId, rate, referenceId);
+        return ok(await this.persistOutbound(auth.tenantId, conversation.id, auth.userId, sent));
+      } catch (error) {
+        if (this.billing) await this.billing.refund(auth.tenantId, rate, referenceId);
+        throw error;
+      }
     } catch (error) {
       return err(toAppError(error));
     }

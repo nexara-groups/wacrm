@@ -19,6 +19,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const services = await getServices();
+  const ip = request.headers.get("cf-connecting-ip") ?? "local";
+  const limited = await services.rateLimiter.hit(`webhook:${ip}`, 300, 60);
+  if (!limited.allowed) {
+    return NextResponse.json({ error: "Rate limited" }, { status: 429 });
+  }
   const rawBody = await request.text();
   const result = await services.whatsappWebhook.acceptSignedPayload(
     rawBody,

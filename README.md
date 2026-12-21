@@ -1,17 +1,10 @@
 # Nexara WACRM
 
-WhatsApp CRM rebuilt on **Nexara Foundation V1**: Cloudflare Workers via OpenNext, Cloudflare D1, JWT credentials, R2 media, and KV/Queues.
+WhatsApp CRM on **Nexara Foundation V1**: Cloudflare Workers via OpenNext, Cloudflare D1, JWT credentials, R2 media, and KV/Queues.
 
-This branch currently contains **Milestone 1**:
+This branch contains all three milestones: foundation and Meta onboarding, core CRM/inbox/deals, and broadcasts, automations, billing, AI, and the public API.
 
-- Provider-agnostic foundation (`src/core`, `src/shared`)
-- Full multi-tenant D1 schema (`db/migrations/d1`)
-- JWT auth, RBAC, and the Nexara Brand Kit shell
-- In-app Meta Embedded Signup, manual connect fallback, WhatsApp Business Profile editor, and fail-closed webhook routing
-
-Inbox, contacts, pipelines, broadcasts, automations, and flows land in later milestones on this same architecture.
-
-## Local development
+## Local testing
 
 ```bash
 npm install
@@ -20,21 +13,41 @@ npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). If the database has no users, create the first workspace at `/signup`.
+1. Open [http://localhost:3000/signup](http://localhost:3000/signup) if the users table is empty and create the first workspace.
+2. Sign in at `/login`. The bootstrap owner is also a platform admin, so `/admin` is available.
+3. Grant local credits at `/settings/billing` before sending WhatsApp messages.
+4. Connect WhatsApp at `/settings/whatsapp`.
+
+### Meta Embedded Signup (Dev Mode / App Review screencast)
+
+Set these in `.env.local`:
+
+- `NEXT_PUBLIC_META_APP_ID`
+- `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID`
+- `META_APP_ID`
+- `META_APP_SECRET`
+- `META_WEBHOOK_VERIFY_TOKEN`
+
+Then open `/settings/whatsapp`, launch Embedded Signup, and record the checklist on that page. Use **Manual / Dev Connect** with a System User token while Tech Provider review is pending.
+
+Webhook URL: `https://<your-host>/api/whatsapp/webhook`
 
 ## Verification
 
 ```bash
+npm run lint
 npm run verify
 npm test
 npm run build
 ```
 
-## Deploy
+## Cloudflare deploy
 
-Configure D1 (`DB`), KV (`NEXARA_KV`), Queue (`NEXARA_QUEUE`), and R2 (`MEDIA_BUCKET`) in `wrangler.toml`, apply migrations, then:
+Configure `DB`, `NEXARA_KV`, `NEXARA_QUEUE`, and `MEDIA_BUCKET` in `wrangler.toml`. Set secrets with `wrangler secret put` (`AUTH_SECRET`, `ENCRYPTION_KEY`, `META_APP_SECRET`, `CRON_SECRET`, AI keys, Razorpay keys). Then:
 
 ```bash
-npx wrangler d1 migrations apply DB
+npx wrangler d1 migrations apply DB --remote
 npm run deploy
 ```
+
+Schedule `/api/cron/broadcasts` with header `Authorization: Bearer $CRON_SECRET`. If `CRON_SECRET` is unset the route returns 503.

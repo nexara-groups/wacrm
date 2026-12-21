@@ -3,6 +3,7 @@ import { err, ok, type Result } from "../../../shared/result";
 import { isAuthenticated, type RequestContext } from "../../../core/context";
 import type { PermissionService } from "../../../core/rbac";
 import { normalizeE164, tryNormalizeE164 } from "../domain/phone";
+import type { EventBus } from "../../../core/events";
 import type { ContactsRepository } from "../domain/repositories";
 import type {
   ContactDetail,
@@ -17,6 +18,7 @@ export class ContactsService {
   constructor(
     private readonly contacts: ContactsRepository,
     private readonly permissions: PermissionService,
+    private readonly events?: EventBus,
   ) {}
 
   async list(ctx: RequestContext, query?: { search?: string; tagId?: string }): Promise<Result<ContactRecord[]>> {
@@ -45,12 +47,17 @@ export class ContactsService {
       const phone = normalizeE164(input.phone);
       const existing = await this.contacts.findByPhone({ tenantId: auth.tenantId }, phone);
       if (existing) throw AppError.conflict("A contact with this phone already exists in the workspace.");
-      return ok(
-        await this.contacts.create(
-          { tenantId: auth.tenantId },
-          { ...input, id: crypto.randomUUID(), phone },
-        ),
+      const created = await this.contacts.create(
+        { tenantId: auth.tenantId },
+        { ...input, id: crypto.randomUUID(), phone },
       );
+      await this.events?.publish({
+        type: "ContactCreated",
+        occurredAt: Date.now(),
+        tenantId: auth.tenantId,
+        contactId: created.id,
+      });
+      return ok(created);
     } catch (error) {
       return err(toAppError(error));
     }

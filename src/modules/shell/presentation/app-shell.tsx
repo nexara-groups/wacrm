@@ -13,6 +13,9 @@ import {
   Workflow,
   Kanban,
   FileText,
+  Sparkles,
+  CreditCard,
+  Code2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -26,7 +29,11 @@ const NAV = [
   { href: "/broadcasts", label: "Broadcasts", icon: Megaphone },
   { href: "/automations", label: "Automations", icon: Bot },
   { href: "/flows", label: "Flows", icon: Workflow },
+  { href: "/ai-agent", label: "AI Agent", icon: Sparkles },
+  { href: "/settings/billing", label: "Billing", icon: CreditCard },
+  { href: "/settings/developers", label: "Developers", icon: Code2 },
   { href: "/settings/whatsapp", label: "WhatsApp Setup", icon: Settings },
+  { href: "/admin", label: "Admin", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

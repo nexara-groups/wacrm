@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/join", "/signup", "/api/auth", "/api/whatsapp/webhook"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/join",
+  "/signup",
+  "/api/auth",
+  "/api/whatsapp/webhook",
+  "/api/cron",
+  "/api/v1",
+  "/api/billing/razorpay/webhook",
+];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

@@ -43,6 +43,18 @@ import { SqlDealsRepository } from "../modules/deals/infrastructure/sql-deals-re
 import { DealsService } from "../modules/deals/application/deals-service";
 import { SqlDashboardRepository } from "../modules/dashboard/infrastructure/sql-dashboard-repository";
 import { DashboardService } from "../modules/dashboard/application/dashboard-service";
+import { SqlBillingRepository } from "../modules/billing/infrastructure/sql-billing-repository";
+import { BillingService } from "../modules/billing/application/billing-service";
+import { SqlBroadcastsRepository } from "../modules/broadcasts/infrastructure/sql-broadcasts-repository";
+import { BroadcastsService } from "../modules/broadcasts/application/broadcasts-service";
+import { SqlAutomationsRepository } from "../modules/automations/infrastructure/sql-automations-repository";
+import { AutomationsService } from "../modules/automations/application/automations-service";
+import { SqlAiRepository } from "../modules/ai-agent/infrastructure/sql-ai-repository";
+import { AiAgentService } from "../modules/ai-agent/application/ai-agent-service";
+import { SqlPublicApiRepository } from "../modules/public-api/infrastructure/sql-public-api-repository";
+import { PublicApiService } from "../modules/public-api/application/public-api-service";
+import { RateLimiter } from "./security/rate-limiter";
+import type { ContactCreated, InboundMessageReceived } from "./events/events";
 
 export interface Repositories {
   readonly users: UserAuthRepository;
@@ -72,6 +84,12 @@ export interface Services {
   readonly dispatch: WhatsAppDispatchService;
   readonly deals: DealsService;
   readonly dashboard: DashboardService;
+  readonly billing: BillingService;
+  readonly broadcasts: BroadcastsService;
+  readonly automations: AutomationsService;
+  readonly ai: AiAgentService;
+  readonly publicApi: PublicApiService;
+  readonly rateLimiter: RateLimiter;
 }
 
 export interface CreateServicesOptions {
@@ -81,6 +99,7 @@ export interface CreateServicesOptions {
   readonly meta?: MetaGraphClient;
   readonly metaTemplates?: MetaTemplateClient;
   readonly metaMessaging?: MetaMessagingClient;
+  readonly aiProviderFactory?: (provider: string) => import("../modules/ai-agent/domain/types").AiProvider;
 }
 
 export function createServices(
@@ -103,6 +122,11 @@ export function createServices(
   const inboxRepo = new SqlInboxRepository(database);
   const dealsRepo = new SqlDealsRepository(database);
   const dashboardRepo = new SqlDashboardRepository(database);
+  const billingRepo = new SqlBillingRepository(database);
+  const broadcastsRepo = new SqlBroadcastsRepository(database);
+  const automationsRepo = new SqlAutomationsRepository(database);
+  const aiRepo = new SqlAiRepository(database);
+  const publicApiRepo = new SqlPublicApiRepository(database);
 
   const jwt = new JwtAuthProvider(
     {
@@ -129,7 +153,8 @@ export function createServices(
   const metaMessaging = options.metaMessaging ?? new MetaMessagingHttpClient();
 
   const events: EventBus = new InMemoryEventBus();
-  const contacts = new ContactsService(contactsRepo, permissions);
+  const billing = new BillingService(billingRepo, permissions, platform);
+  const contacts = new ContactsService(contactsRepo, permissions, events);
   const templates = new TemplatesService(templatesRepo, wabaConnections, metaTemplates, permissions, crypto);
   const dispatch = new WhatsAppDispatchService(
     inboxRepo,
@@ -138,10 +163,32 @@ export function createServices(
     permissions,
     crypto,
     storage,
+    billing,
   );
   const inbox = new InboxService(inboxRepo, permissions, dispatch);
   const deals = new DealsService(dealsRepo, permissions);
   const dashboard = new DashboardService(dashboardRepo, permissions);
+  const broadcasts = new BroadcastsService(
+    broadcastsRepo,
+    wabaConnections,
+    metaMessaging,
+    permissions,
+    platform,
+    crypto,
+    billing,
+  );
+  const ai = new AiAgentService(aiRepo, permissions, platform, options.aiProviderFactory);
+  const publicApi = new PublicApiService(publicApiRepo, permissions, contacts, inbox, dispatch, crypto);
+  const automations = new AutomationsService(
+    automationsRepo,
+    permissions,
+    contactsRepo,
+    dealsRepo,
+    inboxRepo,
+    dispatch,
+    publicApi,
+  );
+  const rateLimiter = new RateLimiter(platform);
   const ingestion = new WebhookIngestionService(
     inboxRepo,
     contactsRepo,
@@ -153,7 +200,52 @@ export function createServices(
   );
 
   events.subscribe<WhatsAppWebhookReceived>("WhatsAppWebhookReceived", async (event) => {
-    if (event.tenantId) await ingestion.ingest(event.tenantId, event.payload);
+    if (!event.tenantId) return;
+    await ingestion.ingest(event.tenantId, event.payload);
+    const conversations = await inboxRepo.listConversations({ tenantId: event.tenantId }, "all", "system");
+    const latest = conversations[0];
+    if (latest?.lastMessageText) {
+      await events.publish({
+        type: "InboundMessageReceived",
+        occurredAt: Date.now(),
+        tenantId: event.tenantId,
+        contactId: latest.contactId,
+        conversationId: latest.id,
+        text: latest.lastMessageText,
+      });
+    }
+  });
+  events.subscribe<ContactCreated>("ContactCreated", async (event) => {
+    if (event.tenantId) {
+      await automations.handleEvent(event.tenantId, "contact_created", { contactId: event.contactId });
+    }
+  });
+  events.subscribe<InboundMessageReceived>("InboundMessageReceived", async (event) => {
+    if (!event.tenantId) return;
+    await automations.handleEvent(event.tenantId, "inbound_message", {
+      contactId: event.contactId,
+      conversationId: event.conversationId,
+      text: event.text,
+    });
+    await automations.handleEvent(event.tenantId, "keyword_match", {
+      contactId: event.contactId,
+      conversationId: event.conversationId,
+      text: event.text,
+    });
+    const reply = await ai.maybeAutoReply(event.tenantId, event.text);
+    if (reply) {
+      await dispatch.sendText(
+        {
+          requestId: "ai",
+          accessToken: "ai",
+          user: { userId: "ai", tenantId: event.tenantId, email: "ai@nexara.local", role: "admin" },
+          tenant: { tenantId: event.tenantId },
+        },
+        event.conversationId,
+        reply,
+      );
+    }
+    await publicApi.deliverEvent(event.tenantId, "message.inbound", event);
   });
 
   const whatsappOnboarding = new WhatsappOnboardingService(
@@ -193,6 +285,12 @@ export function createServices(
     dispatch,
     deals,
     dashboard,
+    billing,
+    broadcasts,
+    automations,
+    ai,
+    publicApi,
+    rateLimiter,
   };
 }
 
