@@ -6,15 +6,16 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    // Dummy secrets — encryption.ts / webhook-signature.ts read these
-    // at module load. Tests never hit a real Meta/Supabase service, so
-    // any 32-byte hex / non-empty string will do; keep them lexically
-    // identical to the CI build env so behaviour matches.
+    include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
     env: {
-      ENCRYPTION_KEY:
-        "0000000000000000000000000000000000000000000000000000000000000000",
+      APP_ENV: "test",
+      AUTH_SECRET: "test-auth-secret-that-is-long-enough",
+      AUTH_ISSUER: "nexara-wacrm",
+      AUTH_AUDIENCE: "nexara-wacrm",
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000",
       META_APP_SECRET: "test-meta-app-secret",
+      META_WEBHOOK_VERIFY_TOKEN: "test-verify-token",
+      META_APP_ID: "1234567890",
     },
     clearMocks: true,
   },
