@@ -25,7 +25,7 @@ export interface TokenCrypto {
 export interface EmbeddedSignupInput {
   readonly code: string;
   readonly wabaId: string;
-  readonly phoneNumberId: string;
+  readonly phoneNumberId?: string;
   readonly businessId?: string;
   readonly pin?: string;
 }
@@ -66,16 +66,17 @@ export class WhatsappOnboardingService {
   ): Promise<Result<ConnectionStatusView>> {
     try {
       const auth = this.requireAuth(ctx, "waba:connect");
-      if (!input.code || !input.wabaId || !input.phoneNumberId) {
-        throw AppError.validation("Embedded Signup requires code, waba_id, and phone_number_id.");
+      if (!input.code || !input.wabaId) {
+        throw AppError.validation("Embedded Signup requires an authorization code and waba_id.");
       }
       const token = await this.meta.exchangeCode(input.code);
+      const phoneNumberId = await this.resolvePhoneNumberId(input.wabaId, input.phoneNumberId, token.accessToken);
       return ok(
         await this.persistConnection(auth.tenantId, {
           accessToken: token.accessToken,
           expiresIn: token.expiresIn,
           wabaId: input.wabaId,
-          phoneNumberId: input.phoneNumberId,
+          phoneNumberId,
           businessId: input.businessId,
           pin: input.pin,
           method: "embedded_signup",
@@ -290,6 +291,16 @@ export class WhatsappOnboardingService {
       wabaId: saved.wabaId,
     });
     return toStatus(saved);
+  }
+
+  private async resolvePhoneNumberId(wabaId: string, phoneNumberId: string | undefined, accessToken: string) {
+    if (phoneNumberId) return phoneNumberId;
+    const phones = await this.meta.listPhoneNumbers(wabaId, accessToken);
+    const resolved = phones[0]?.id;
+    if (!resolved) {
+      throw AppError.validation("Meta did not return a phone number for this WhatsApp Business account.");
+    }
+    return resolved;
   }
 
   private requireAuth(ctx: RequestContext, permission: Parameters<PermissionService["canInTenant"]>[1]) {

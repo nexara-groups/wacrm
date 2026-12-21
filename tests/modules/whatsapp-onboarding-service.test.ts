@@ -26,6 +26,9 @@ function ownerContext(): RequestContext {
 function fakeMeta(): MetaGraphClient {
   return {
     exchangeCode: vi.fn(async () => ({ accessToken: "meta-token", expiresIn: 3600 })),
+    listPhoneNumbers: vi.fn(async () => [
+      { id: "pn_from_graph", displayPhoneNumber: "+15550000", verifiedName: "Nexara" },
+    ]),
     registerPhone: vi.fn(async () => undefined),
     subscribeWaba: vi.fn(async () => undefined),
     getPhoneInfo: vi.fn(async () => ({
@@ -88,6 +91,17 @@ describe("WhatsappOnboardingService", () => {
     expect(meta.exchangeCode).toHaveBeenCalledWith("auth-code");
     expect(meta.registerPhone).toHaveBeenCalled();
     expect(meta.subscribeWaba).toHaveBeenCalled();
+  });
+
+  it("looks up the phone number when Embedded Signup only returns a WABA", async () => {
+    const { service, meta } = await createService();
+    const result = await service.completeEmbeddedSignup(ownerContext(), {
+      code: "auth-code",
+      wabaId: "waba_only",
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.phoneNumberId).toBe("pn_from_graph");
+    expect(meta.listPhoneNumbers).toHaveBeenCalledWith("waba_only", "meta-token");
   });
 
   it("connects with the manual fallback", async () => {

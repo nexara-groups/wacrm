@@ -1,46 +1,72 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  EmbeddedSignupGate,
+  parseEmbeddedSignupMessage,
+  type EmbeddedSignupSession,
+} from "../domain/embedded-signup-session";
 
-interface SessionInfo {
-  waba_id?: string;
-  phone_number_id?: string;
-  business_id?: string;
-}
+const SESSION_WAIT_MS = 8000;
 
 export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }) {
   const appId = process.env.NEXT_PUBLIC_META_APP_ID ?? "";
   const configId = process.env.NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID ?? "";
   const [sdkReady, setSdkReady] = useState(false);
-  const [session, setSession] = useState<SessionInfo>({});
+  const [session, setSession] = useState<EmbeddedSignupSession | null>(null);
   const [pin, setPin] = useState("");
   const [status, setStatus] = useState("Waiting for Facebook SDK");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const pinRef = useRef(pin);
+  const onConnectedRef = useRef(onConnected);
+  const gateRef = useRef<EmbeddedSignupGate | null>(null);
+  const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    pinRef.current = pin;
+  }, [pin]);
+
+  useEffect(() => {
+    onConnectedRef.current = onConnected;
+  }, [onConnected]);
+
+  useEffect(() => {
+    const gate = new EmbeddedSignupGate(({ code, session: info }) => {
+      if (waitTimer.current) clearTimeout(waitTimer.current);
+      setSession(info);
+      setStatus("Embedded Signup finished. Completing the server exchange.");
+      void postEmbeddedSignup(code, info, pinRef.current, {
+        setPending,
+        setError,
+        setStatus,
+        onConnected: () => onConnectedRef.current(),
+      });
+    });
+    gateRef.current = gate;
+
     function onMessage(event: MessageEvent) {
       if (typeof event.origin !== "string" || !event.origin.endsWith("facebook.com")) return;
-      try {
-        const payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-        if (payload?.type === "WA_EMBEDDED_SIGNUP" && payload?.event === "FINISH") {
-          setSession({
-            waba_id: payload.data?.waba_id,
-            phone_number_id: payload.data?.phone_number_id,
-            business_id: payload.data?.business_id,
-          });
-          setStatus("Embedded Signup finished. Complete the server exchange.");
-        }
-      } catch {
-        // Ignore non-JSON messages from the SDK.
-      }
+      const parsed = parseEmbeddedSignupMessage(typeof event.data === "string" ? safeJson(event.data) : event.data);
+      if (!parsed) return;
+      setSession(parsed);
+      setStatus(
+        parsed.phoneNumberId
+          ? "Embedded Signup finished. Completing the server exchange."
+          : "WhatsApp Business account received. Looking up the phone number.",
+      );
+      gate.receiveSession(parsed);
     }
+
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      if (waitTimer.current) clearTimeout(waitTimer.current);
+    };
   }, []);
 
   const checklist = useMemo(
@@ -48,14 +74,14 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
       { label: "Facebook SDK loaded", done: sdkReady },
       { label: "Meta App ID configured", done: Boolean(appId) },
       { label: "Embedded Signup config ID configured", done: Boolean(configId) },
-      { label: "FINISH payload captured (WABA + phone)", done: Boolean(session.waba_id && session.phone_number_id) },
+      { label: "FINISH payload captured (WABA)", done: Boolean(session?.wabaId) },
     ],
     [sdkReady, appId, configId, session],
   );
 
   function launch() {
     setError(null);
-    if (!window.FB) {
+    if (!window.FB || !gateRef.current) {
       setError("Facebook SDK is not ready yet.");
       return;
     }
@@ -66,7 +92,14 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
           setError("Meta did not return an authorization code.");
           return;
         }
-        void exchange(code);
+        gateRef.current?.receiveCode(code);
+        if (waitTimer.current) clearTimeout(waitTimer.current);
+        waitTimer.current = setTimeout(() => {
+          const current = gateRef.current?.snapshot();
+          if (current?.code && !current.session) {
+            setError("Waiting for the WA_EMBEDDED_SIGNUP FINISH payload. Retry after Meta closes the dialog.");
+          }
+        }, SESSION_WAIT_MS);
       },
       {
         config_id: configId,
@@ -74,38 +107,11 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
         override_default_response_type: true,
         extras: {
           setup: {},
-          featureType: "whatsapp_embedded_signup",
+          featureType: "",
           sessionInfoVersion: "3",
         },
       },
     );
-  }
-
-  async function exchange(code: string) {
-    if (!session.waba_id || !session.phone_number_id) {
-      setError("Waiting for the WA_EMBEDDED_SIGNUP FINISH payload. Retry after Meta closes the dialog.");
-      return;
-    }
-    setPending(true);
-    const response = await fetch("/api/whatsapp/onboarding/embedded-signup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        code,
-        waba_id: session.waba_id,
-        phone_number_id: session.phone_number_id,
-        business_id: session.business_id,
-        pin: pin || undefined,
-      }),
-    });
-    const data = (await response.json()) as { error?: string };
-    setPending(false);
-    if (!response.ok) {
-      setError(data.error ?? "Embedded Signup exchange failed.");
-      return;
-    }
-    setStatus("WhatsApp connected.");
-    onConnected();
   }
 
   return (
@@ -141,4 +147,46 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
       </div>
     </div>
   );
+}
+
+async function postEmbeddedSignup(
+  code: string,
+  info: EmbeddedSignupSession,
+  pin: string,
+  ui: {
+    setPending: (value: boolean) => void;
+    setError: (value: string | null) => void;
+    setStatus: (value: string) => void;
+    onConnected: () => void;
+  },
+) {
+  ui.setPending(true);
+  ui.setError(null);
+  const response = await fetch("/api/whatsapp/onboarding/embedded-signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      code,
+      waba_id: info.wabaId,
+      phone_number_id: info.phoneNumberId,
+      business_id: info.businessId,
+      pin: pin || undefined,
+    }),
+  });
+  const data = (await response.json()) as { error?: string };
+  ui.setPending(false);
+  if (!response.ok) {
+    ui.setError(data.error ?? "Embedded Signup exchange failed.");
+    return;
+  }
+  ui.setStatus("WhatsApp connected.");
+  ui.onConnected();
+}
+
+function safeJson(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }

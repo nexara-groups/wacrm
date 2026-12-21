@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,9 @@ interface Status {
 
 export function WhatsAppSetupScreen() {
   const [status, setStatus] = useState<Status | null>(null);
-  const webhookUrl = `${process.env.NEXT_PUBLIC_SITE_URL ?? ""}/api/whatsapp/webhook`;
+  const origin = useSyncExternalStore(subscribeOrigin, clientOrigin, () => "");
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "";
+  const webhookUrl = `${configured || origin}/api/whatsapp/webhook`;
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/whatsapp/onboarding/status");
@@ -119,4 +121,12 @@ export function WhatsAppSetupScreen() {
       </Card>
     </div>
   );
+}
+
+function subscribeOrigin() {
+  return () => undefined;
+}
+
+function clientOrigin() {
+  return window.location.origin;
 }

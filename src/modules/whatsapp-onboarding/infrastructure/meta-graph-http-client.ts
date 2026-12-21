@@ -25,6 +25,19 @@ export class MetaGraphHttpClient implements MetaGraphClient {
     return { accessToken: data.access_token, expiresIn: data.expires_in };
   }
 
+  async listPhoneNumbers(wabaId: string, accessToken: string): Promise<readonly MetaPhoneInfo[]> {
+    const data = await this.getJson<{
+      data?: Array<{ id?: string; display_phone_number?: string; verified_name?: string }>;
+    }>(`${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name`, accessToken);
+    return (data.data ?? [])
+      .filter((phone): phone is { id: string; display_phone_number?: string; verified_name?: string } => Boolean(phone.id))
+      .map((phone) => ({
+        id: phone.id,
+        displayPhoneNumber: phone.display_phone_number ?? "",
+        verifiedName: phone.verified_name,
+      }));
+  }
+
   async registerPhone(phoneNumberId: string, accessToken: string, pin?: string): Promise<void> {
     const body: Record<string, string> = { messaging_product: "whatsapp" };
     if (pin) body.pin = pin;

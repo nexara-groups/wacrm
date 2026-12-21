@@ -21,6 +21,7 @@ export interface MetaBusinessProfile {
 
 export interface MetaGraphClient {
   exchangeCode(code: string): Promise<MetaTokenExchange>;
+  listPhoneNumbers(wabaId: string, accessToken: string): Promise<readonly MetaPhoneInfo[]>;
   registerPhone(phoneNumberId: string, accessToken: string, pin?: string): Promise<void>;
   subscribeWaba(wabaId: string, accessToken: string): Promise<void>;
   getPhoneInfo(phoneNumberId: string, accessToken: string): Promise<MetaPhoneInfo>;
