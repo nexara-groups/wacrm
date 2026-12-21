@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconPlus, IconTrash } from "@/shared/ui/animated-icons";
 
 interface Tag { id: string; name: string; color: string }
 interface Contact {
@@ -110,13 +111,14 @@ export function ContactsScreen() {
         <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         <Input placeholder="Company" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-        <Button type="submit">Add contact</Button>
+        <Button type="submit" className="nx-icon-host"><IconPlus /> Add contact</Button>
       </form>
 
       {selected.length > 0 ? (
         <div className="flex gap-2">
           <Button
             variant="destructive"
+            className="nx-icon-host"
             onClick={async () => {
               await fetch("/api/contacts/bulk", {
                 method: "POST",
@@ -127,7 +129,7 @@ export function ContactsScreen() {
               await load();
             }}
           >
-            Delete selected
+            <IconTrash /> Delete selected
           </Button>
           {tags[0] ? (
             <Button

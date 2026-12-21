@@ -2,8 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Inbox, Users, Kanban, MessageSquare } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  IconBroadcasts,
+  IconChevron,
+  IconContacts,
+  IconDeals,
+  IconInbox,
+  IconMessages,
+  IconWhatsApp,
+} from "@/shared/ui/animated-icons";
 
 interface Kpis {
   openConversations: number;
@@ -26,10 +34,16 @@ export function DashboardScreen() {
   }, []);
 
   const cards = [
-    { label: "Open conversations", value: kpis?.openConversations ?? "—", icon: Inbox },
-    { label: "Contacts", value: kpis?.totalContacts ?? "—", icon: Users },
-    { label: "Pipeline value", value: kpis ? `₹${kpis.pipelineValue}` : "—", icon: Kanban },
-    { label: "Inbound / outbound", value: kpis ? `${kpis.inboundMessages} / ${kpis.outboundMessages}` : "—", icon: MessageSquare },
+    { label: "Open conversations", value: kpis?.openConversations ?? "—", icon: IconInbox },
+    { label: "Contacts", value: kpis?.totalContacts ?? "—", icon: IconContacts },
+    { label: "Pipeline value", value: kpis ? `₹${kpis.pipelineValue}` : "—", icon: IconDeals },
+    { label: "Inbound / outbound", value: kpis ? `${kpis.inboundMessages} / ${kpis.outboundMessages}` : "—", icon: IconMessages },
+  ];
+
+  const actions = [
+    { href: "/inbox", label: "Open inbox", icon: IconInbox },
+    { href: "/broadcasts", label: "Create broadcast", icon: IconBroadcasts },
+    { href: "/settings/whatsapp", label: "WhatsApp setup", icon: IconWhatsApp },
   ];
 
   return (
@@ -38,10 +52,10 @@ export function DashboardScreen() {
         {cards.map((card) => {
           const Icon = card.icon;
           return (
-            <Card key={card.label} className="nx-card rounded-[var(--m-radius)]">
+            <Card key={card.label} className="nx-card nx-kpi-card rounded-[var(--m-radius)]">
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="text-sm text-[var(--t-3)]">{card.label}</CardTitle>
-                <span className="nx-icon-disc"><Icon className="size-4" /></span>
+                <span className="nx-icon-disc"><Icon /></span>
               </CardHeader>
               <CardContent className="nx-kpi text-3xl font-semibold">{card.value}</CardContent>
             </Card>
@@ -64,15 +78,16 @@ export function DashboardScreen() {
           </CardContent>
         </Card>
         <div className="grid gap-3">
-          {[
-            ["/inbox", "Open inbox"],
-            ["/broadcasts", "Create broadcast"],
-            ["/settings/whatsapp", "WhatsApp setup"],
-          ].map(([href, label]) => (
-            <Link key={href} href={href} className="nx-card rounded-[var(--m-radius)] px-4 py-4 text-sm font-medium">
-              {label}
-            </Link>
-          ))}
+          {actions.map((action) => {
+            const Icon = action.icon;
+            return (
+              <Link key={action.href} href={action.href} className="nx-card nx-quick-action flex items-center gap-3 rounded-[var(--m-radius)] px-4 py-4 text-sm font-medium">
+                <span className="nx-icon-disc"><Icon /></span>
+                <span className="flex-1">{action.label}</span>
+                <IconChevron />
+              </Link>
+            );
+          })}
         </div>
       </div>
     </div>

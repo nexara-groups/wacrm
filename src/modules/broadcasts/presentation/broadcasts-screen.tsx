@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconPlus } from "@/shared/ui/animated-icons";
 
 interface Broadcast {
   id: string;
@@ -62,7 +63,7 @@ export function BroadcastsScreen() {
               const data = (await res.json()) as { count?: number };
               setPreview(data.count ?? 0);
             }}>Preview audience</Button>
-            <Button type="submit">Queue broadcast</Button>
+            <Button type="submit" className="nx-icon-host"><IconPlus /> Queue broadcast</Button>
           </form>
           {preview !== null ? <p className="mt-2 text-sm">Audience count: {preview}</p> : null}
         </CardContent>

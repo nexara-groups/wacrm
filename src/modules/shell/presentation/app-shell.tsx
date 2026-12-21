@@ -3,49 +3,51 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Bot,
-  Inbox,
-  LayoutDashboard,
-  Megaphone,
-  Settings,
-  Users,
-  Kanban,
-  FileText,
-  Sparkles,
-  CreditCard,
-  Code2,
-  Menu,
-} from "lucide-react";
 import { NexaraLogo } from "@/components/brand/nexara-logo";
+import {
+  IconAdmin,
+  IconAi,
+  IconAutomations,
+  IconBilling,
+  IconBroadcasts,
+  IconContacts,
+  IconDashboard,
+  IconDeals,
+  IconDevelopers,
+  IconInbox,
+  IconMenu,
+  IconSignOut,
+  IconTemplates,
+  IconWhatsApp,
+} from "@/shared/ui/animated-icons";
 import { AppearancePicker } from "./appearance-picker";
 
 const GROUPS = [
   {
     label: "Workspace",
     items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/inbox", label: "Inbox", icon: Inbox },
-      { href: "/contacts", label: "Contacts", icon: Users },
-      { href: "/deals", label: "Deals", icon: Kanban },
+      { href: "/dashboard", label: "Dashboard", icon: IconDashboard },
+      { href: "/inbox", label: "Inbox", icon: IconInbox },
+      { href: "/contacts", label: "Contacts", icon: IconContacts },
+      { href: "/deals", label: "Deals", icon: IconDeals },
     ],
   },
   {
     label: "Messaging",
     items: [
-      { href: "/templates", label: "Templates", icon: FileText },
-      { href: "/broadcasts", label: "Broadcasts", icon: Megaphone },
-      { href: "/automations", label: "Automations", icon: Bot },
-      { href: "/ai-agent", label: "AI Agent", icon: Sparkles },
+      { href: "/templates", label: "Templates", icon: IconTemplates },
+      { href: "/broadcasts", label: "Broadcasts", icon: IconBroadcasts },
+      { href: "/automations", label: "Automations", icon: IconAutomations },
+      { href: "/ai-agent", label: "AI Agent", icon: IconAi },
     ],
   },
   {
     label: "Configuration",
     items: [
-      { href: "/settings/whatsapp", label: "WhatsApp Setup", icon: Settings },
-      { href: "/settings/billing", label: "Billing", icon: CreditCard },
-      { href: "/settings/developers", label: "Developers", icon: Code2 },
-      { href: "/admin", label: "Admin", icon: Settings },
+      { href: "/settings/whatsapp", label: "WhatsApp Setup", icon: IconWhatsApp },
+      { href: "/settings/billing", label: "Billing", icon: IconBilling },
+      { href: "/settings/developers", label: "Developers", icon: IconDevelopers },
+      { href: "/admin", label: "Admin", icon: IconAdmin },
     ],
   },
 ];
@@ -67,11 +69,11 @@ const TITLES: Record<string, string> = {
 };
 
 const MOBILE = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
-  { href: "/inbox", label: "Inbox", icon: Inbox },
-  { href: "/contacts", label: "Contacts", icon: Users },
-  { href: "/deals", label: "Deals", icon: Kanban },
-  { href: "/settings/whatsapp", label: "Setup", icon: Settings },
+  { href: "/dashboard", label: "Home", icon: IconDashboard },
+  { href: "/inbox", label: "Inbox", icon: IconInbox },
+  { href: "/contacts", label: "Contacts", icon: IconContacts },
+  { href: "/deals", label: "Deals", icon: IconDeals },
+  { href: "/settings/whatsapp", label: "Setup", icon: IconWhatsApp },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -130,7 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     className="nx-nav-item"
                     onClick={() => setOpen(false)}
                   >
-                    <Icon className="size-4" />
+                    <Icon />
                     <span className="flex-1">{item.label}</span>
                     {item.href === "/inbox" && unread > 0 ? (
                       <span className="rounded-full bg-[var(--nx-action)] px-2 py-0.5 text-[11px] text-white">{unread}</span>
@@ -144,7 +146,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       <div className="border-t border-[var(--hairline)] p-4">
         <p className="mb-2 truncate text-sm text-[var(--t-2)]">{userLabel}</p>
-        <button type="button" className="nx-btn-primary w-full px-3 py-2 text-sm" onClick={() => void logout()}>
+        <button type="button" className="nx-btn-primary inline-flex w-full items-center justify-center gap-2 px-3 py-2 text-sm" onClick={() => void logout()}>
+          <IconSignOut />
           Sign out
         </button>
       </div>
@@ -161,8 +164,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="nx-main">
         <header className="nx-titlebar">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" className="inline-flex size-11 items-center justify-center rounded-full border border-[var(--hairline)] lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
-              <Menu className="size-4" />
+            <button type="button" className="nx-menu-btn inline-flex size-11 items-center justify-center rounded-full border border-[var(--hairline)] lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
+              <IconMenu />
             </button>
             <div className="min-w-0">
               <p className="text-[11px] tracking-[0.16em] text-[var(--t-3)] uppercase">Nexara WACRM</p>
@@ -178,8 +181,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
-            <Link key={item.href} href={item.href} data-active={active} className={`flex flex-col items-center justify-center gap-1 text-[11px] ${active ? "text-[var(--t-1)]" : "text-[var(--t-3)]"}`}>
-              <Icon className="size-4" />
+            <Link key={item.href} href={item.href} data-active={active} className={`nx-nav-item flex flex-col items-center justify-center gap-1 text-[11px] ${active ? "text-[var(--t-1)]" : "text-[var(--t-3)]"}`}>
+              <Icon />
               {item.label}
             </Link>
           );

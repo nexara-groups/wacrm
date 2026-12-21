@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { IconAppearance } from "@/shared/ui/animated-icons";
 
 type Material = "glass" | "frost" | "neu";
 type Tone = "light" | "dark";
@@ -35,10 +36,10 @@ export function AppearancePicker() {
       <button
         type="button"
         aria-label="Appearance"
-        className="inline-flex size-11 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--m-card)]"
+        className="nx-appear-btn inline-flex size-11 items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--m-card)]"
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="size-3 rounded-full bg-[var(--nx-action)]" />
+        <IconAppearance />
       </button>
       {open ? (
         <div className="nx-popover absolute right-0 z-50 mt-2 w-64 rounded-2xl p-3">

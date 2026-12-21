@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { IconSend } from "@/shared/ui/animated-icons";
 
 interface Conversation {
   id: string;
@@ -195,7 +196,7 @@ export function InboxScreen() {
               const data = (await res.json()) as { text?: string };
               if (data.text) setText(data.text);
             }}>Draft with AI</Button>
-            <Button type="submit" disabled={!windowOpen}>Send</Button>
+            <Button type="submit" className="nx-icon-host" disabled={!windowOpen}><IconSend /> Send</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             <select

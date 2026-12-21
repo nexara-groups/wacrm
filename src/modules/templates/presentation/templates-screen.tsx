@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconPlus } from "@/shared/ui/animated-icons";
 
 interface Template {
   id: string;
@@ -68,7 +69,7 @@ export function TemplatesScreen() {
           <Button variant="outline" onClick={() => void fetch("/api/templates/sync", { method: "POST" }).then(() => load())}>
             Sync from Meta
           </Button>
-          <Button onClick={() => setOpen(true)}>Create template</Button>
+          <Button className="nx-icon-host" onClick={() => setOpen(true)}><IconPlus /> Create template</Button>
         </div>
       </div>
       <select className="h-8 rounded-lg border px-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>

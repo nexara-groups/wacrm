@@ -190,6 +190,7 @@ body[data-material="neu"][data-tone="light"] {
   --m-radius: 18px;
   --card: #e0e5ec;
   --m-raised-shadow: 8px 8px 16px #c5ccd6, -8px -8px 16px #ffffff;
+  --m-raised-shadow-hover: 10px 10px 18px #c5ccd6, -10px -10px 18px #ffffff;
   --m-pressed-shadow: inset 6px 6px 12px #c5ccd6, inset -6px -6px 12px #ffffff;
   --sidebar: #e0e5ec;
 }
@@ -203,6 +204,7 @@ body[data-material="neu"][data-tone="dark"] {
   --m-blur: 0px;
   --card: #2b3038;
   --m-raised-shadow: 8px 8px 16px #1a1d22, -6px -6px 14px #3a414c;
+  --m-raised-shadow-hover: 11px 11px 20px #1a1d22, -8px -8px 16px #3a414c;
   --m-pressed-shadow: inset 6px 6px 12px #1a1d22, inset -6px -6px 12px #3a414c;
   --neu-rim: rgba(255, 255, 255, 0.08);
   --sidebar: #2b3038;
@@ -448,6 +450,135 @@ body[data-material="neu"] [data-slot="button"].bg-primary {
   .nx-bottom-nav a,
   button {
     min-height: 44px;
+  }
+}
+
+.nx-ico {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.nx-ico * {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nx-nav-item:hover .nx-ico-dash .p1,
+.nx-kpi-card:hover .nx-ico-dash .p1 { transform: scale(1.22); }
+.nx-nav-item:hover .nx-ico-dash .p2,
+.nx-kpi-card:hover .nx-ico-dash .p2 { transform: scale(1.22); transition-delay: 40ms; }
+.nx-nav-item:hover .nx-ico-dash .p3,
+.nx-kpi-card:hover .nx-ico-dash .p3 { transform: scale(1.22); transition-delay: 80ms; }
+.nx-nav-item:hover .nx-ico-dash .p4,
+.nx-kpi-card:hover .nx-ico-dash .p4 { transform: scale(1.22); transition-delay: 120ms; }
+
+.nx-nav-item:hover .nx-ico-inbox .flap,
+.nx-kpi-card:hover .nx-ico-inbox .flap,
+.nx-quick-action:hover .nx-ico-inbox .flap { transform: translateY(-3px); }
+.nx-nav-item:hover .nx-ico-inbox .dot,
+.nx-kpi-card:hover .nx-ico-inbox .dot,
+.nx-quick-action:hover .nx-ico-inbox .dot { transform: translateY(-4px) scale(1.25); }
+
+.nx-nav-item:hover .nx-ico-contacts .front,
+.nx-kpi-card:hover .nx-ico-contacts .front { transform: translateY(-1.2px); }
+.nx-nav-item:hover .nx-ico-contacts .back,
+.nx-kpi-card:hover .nx-ico-contacts .back { transform: translateX(1.4px); }
+
+.nx-nav-item:hover .nx-ico-deals .b1,
+.nx-kpi-card:hover .nx-ico-deals .b1 { transform: scaleY(1.18); transform-origin: bottom; }
+.nx-nav-item:hover .nx-ico-deals .b2,
+.nx-kpi-card:hover .nx-ico-deals .b2 { transform: scaleY(1.22); transform-origin: bottom; transition-delay: 50ms; }
+.nx-nav-item:hover .nx-ico-deals .b3,
+.nx-kpi-card:hover .nx-ico-deals .b3 { transform: scaleY(1.16); transform-origin: bottom; transition-delay: 100ms; }
+
+.nx-nav-item:hover .nx-ico-templates .l1 { transform: translateX(1.4px); }
+.nx-nav-item:hover .nx-ico-templates .l2 { transform: translateX(1.4px); transition-delay: 40ms; }
+.nx-nav-item:hover .nx-ico-templates .l3 { transform: translateX(1.4px); transition-delay: 80ms; }
+.nx-nav-item:hover .nx-ico-templates .fold { transform: translate(-0.6px, 0.6px); }
+
+.nx-nav-item:hover .nx-ico-broadcasts .horn,
+.nx-quick-action:hover .nx-ico-broadcasts .horn { transform: rotate(-10deg); }
+.nx-nav-item:hover .nx-ico-broadcasts .w1,
+.nx-quick-action:hover .nx-ico-broadcasts .w1 { transform: translateX(1.2px); opacity: 1; }
+.nx-nav-item:hover .nx-ico-broadcasts .w2,
+.nx-quick-action:hover .nx-ico-broadcasts .w2 { transform: translateX(2px); opacity: 1; transition-delay: 50ms; }
+.nx-ico-broadcasts .wave { opacity: 0.55; }
+
+.nx-nav-item:hover .nx-ico-automations .antenna { transform: translateY(-1px); }
+.nx-nav-item:hover .nx-ico-automations .node { transform: scale(1.35); }
+.nx-nav-item:hover .nx-ico-automations .eye { opacity: 1; }
+
+.nx-nav-item:hover .nx-ico-ai .star { transform: rotate(15deg); }
+.nx-nav-item:hover .nx-ico-ai .s1 { transform: scale(1.25); }
+.nx-nav-item:hover .nx-ico-ai .s2 { transform: scale(1.2); transition-delay: 60ms; }
+
+.nx-nav-item:hover .nx-ico-gear .gear,
+.nx-quick-action:hover .nx-ico-gear .gear { transform: rotate(90deg); }
+
+.nx-nav-item:hover .nx-ico-billing .card { transform: rotate(-6deg); }
+.nx-nav-item:hover .nx-ico-billing .sheen { transform: translateX(3px); }
+
+.nx-nav-item:hover .nx-ico-dev .left { transform: translateX(-1.5px); }
+.nx-nav-item:hover .nx-ico-dev .right { transform: translateX(1.5px); }
+.nx-nav-item:hover .nx-ico-dev .slash { transform: rotate(-8deg); }
+
+.nx-nav-item:hover .nx-ico-admin .shield { transform: scale(1.08); }
+.nx-nav-item:hover .nx-ico-admin .gleam { transform: translateX(0.6px); }
+
+.nx-appear-btn:hover .nx-ico-appearance { transform: rotate(40deg) scale(1.12); }
+.nx-ico-appearance { transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.nx-menu-btn:hover .nx-ico-menu .a { transform: translateX(1px); }
+.nx-menu-btn:hover .nx-ico-menu .c { transform: translateX(-1px); }
+
+.nx-btn-primary:hover .nx-ico-signout .arrow,
+button:hover .nx-ico-signout .arrow { transform: translateX(2px); }
+
+button:hover .nx-ico-plus .plus,
+.nx-icon-host:hover .nx-ico-plus .plus { transform: rotate(90deg); }
+
+button:hover .nx-ico-send .plane,
+.nx-icon-host:hover .nx-ico-send .plane { transform: translate(1.6px, -1.6px); }
+
+button:hover .nx-ico-trash .lid,
+.nx-icon-host:hover .nx-ico-trash .lid { transform: translateY(-1.6px) rotate(-8deg); }
+
+.nx-quick-action:hover .nx-ico-chevron .chev { transform: translateX(2px); }
+
+.nx-kpi-card:hover .nx-ico-messages .bubble { transform: translateY(-1.4px) scale(1.06); }
+
+.nx-kpi-card,
+.nx-quick-action {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nx-kpi-card:hover,
+.nx-quick-action:hover {
+  transform: translateY(-3px);
+}
+
+body[data-material="neu"] .nx-kpi-card:hover,
+body[data-material="neu"] .nx-quick-action:hover {
+  transform: none;
+  box-shadow: var(--m-raised-shadow-hover, var(--m-raised-shadow));
+  background: var(--m-card);
+}
+
+body[data-material="neu"] .nx-nav-item:hover:not([data-active="true"]) {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-ico *,
+  .nx-ico-appearance,
+  .nx-kpi-card,
+  .nx-quick-action {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
   }
 }
 

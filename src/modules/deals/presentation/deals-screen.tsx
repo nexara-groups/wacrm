@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { IconPlus } from "@/shared/ui/animated-icons";
 
 interface Stage { id: string; name: string; color: string }
 interface Pipeline { id: string; name: string; stages: Stage[] }
@@ -48,7 +49,7 @@ export function DealsScreen() {
     <div className="space-y-4">
       <form className="flex flex-wrap gap-2" onSubmit={create}>
         <Input className="max-w-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New deal title" required />
-        <Button type="submit">Add deal</Button>
+        <Button type="submit" className="nx-icon-host"><IconPlus /> Add deal</Button>
       </form>
       <div className="flex snap-x gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-5 md:overflow-visible">
         {pipeline?.stages.map((stage) => (
