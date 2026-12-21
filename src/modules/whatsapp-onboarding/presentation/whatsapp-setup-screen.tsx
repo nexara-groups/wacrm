@@ -31,8 +31,17 @@ export function WhatsAppSetupScreen() {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    void fetch("/api/whatsapp/onboarding/status")
+      .then(async (response) => {
+        if (!response.ok || cancelled) return;
+        setStatus((await response.json()) as Status);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function disconnect() {
     await fetch("/api/whatsapp/onboarding/disconnect", { method: "DELETE" });

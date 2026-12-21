@@ -12,6 +12,7 @@ import {
   Users,
   Workflow,
   Kanban,
+  FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,8 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/inbox", label: "Inbox", icon: Inbox },
   { href: "/contacts", label: "Contacts", icon: Users },
-  { href: "/pipelines", label: "Pipelines", icon: Kanban },
+  { href: "/deals", label: "Deals", icon: Kanban },
+  { href: "/templates", label: "Templates", icon: FileText },
   { href: "/broadcasts", label: "Broadcasts", icon: Megaphone },
   { href: "/automations", label: "Automations", icon: Bot },
   { href: "/flows", label: "Flows", icon: Workflow },

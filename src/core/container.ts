@@ -4,6 +4,7 @@ import { JwtAuthProvider } from "./auth/providers/jwt-auth-provider";
 import type { AtomicBatchDatabaseProvider, DatabaseProvider } from "./database";
 import { D1DatabaseProvider, type D1DatabaseBinding } from "./database/providers/d1-database-provider";
 import type { EventBus } from "./events";
+import type { WhatsAppWebhookReceived } from "./events/events";
 import type { PlatformProvider } from "./platform";
 import {
   CloudflarePlatformProvider,
@@ -26,12 +27,32 @@ import { SqlWhatsAppBusinessProfileRepository } from "../modules/whatsapp-onboar
 import { WhatsappOnboardingService } from "../modules/whatsapp-onboarding/application/whatsapp-onboarding-service";
 import { WhatsAppWebhookService } from "../modules/whatsapp-onboarding/application/webhook-service";
 import type { MetaGraphClient } from "../modules/whatsapp-onboarding/domain/meta-graph-client";
+import { SqlContactsRepository } from "../modules/contacts/infrastructure/sql-contacts-repository";
+import { ContactsService } from "../modules/contacts/application/contacts-service";
+import { SqlTemplatesRepository } from "../modules/templates/infrastructure/sql-templates-repository";
+import { MetaTemplateHttpClient } from "../modules/templates/infrastructure/meta-template-http-client";
+import { TemplatesService } from "../modules/templates/application/templates-service";
+import type { MetaTemplateClient } from "../modules/templates/domain/types";
+import { SqlInboxRepository } from "../modules/inbox/infrastructure/sql-inbox-repository";
+import { MetaMessagingHttpClient } from "../modules/inbox/infrastructure/meta-messaging-http-client";
+import { InboxService } from "../modules/inbox/application/inbox-service";
+import { WhatsAppDispatchService } from "../modules/inbox/application/whatsapp-dispatch-service";
+import { WebhookIngestionService } from "../modules/inbox/application/webhook-ingestion-service";
+import type { MetaMessagingClient } from "../modules/inbox/domain/types";
+import { SqlDealsRepository } from "../modules/deals/infrastructure/sql-deals-repository";
+import { DealsService } from "../modules/deals/application/deals-service";
+import { SqlDashboardRepository } from "../modules/dashboard/infrastructure/sql-dashboard-repository";
+import { DashboardService } from "../modules/dashboard/application/dashboard-service";
 
 export interface Repositories {
   readonly users: UserAuthRepository;
   readonly invitations: InvitationRepository;
   readonly wabaConnections: SqlWabaConnectionRepository;
   readonly businessProfiles: SqlWhatsAppBusinessProfileRepository;
+  readonly contacts: SqlContactsRepository;
+  readonly templates: SqlTemplatesRepository;
+  readonly inbox: SqlInboxRepository;
+  readonly deals: SqlDealsRepository;
 }
 
 export interface Services {
@@ -45,6 +66,12 @@ export interface Services {
   readonly storage: StorageProvider;
   readonly whatsappOnboarding: WhatsappOnboardingService;
   readonly whatsappWebhook: WhatsAppWebhookService;
+  readonly contacts: ContactsService;
+  readonly templates: TemplatesService;
+  readonly inbox: InboxService;
+  readonly dispatch: WhatsAppDispatchService;
+  readonly deals: DealsService;
+  readonly dashboard: DashboardService;
 }
 
 export interface CreateServicesOptions {
@@ -52,6 +79,8 @@ export interface CreateServicesOptions {
   readonly platform?: PlatformProvider;
   readonly storage?: StorageProvider;
   readonly meta?: MetaGraphClient;
+  readonly metaTemplates?: MetaTemplateClient;
+  readonly metaMessaging?: MetaMessagingClient;
 }
 
 export function createServices(
@@ -69,6 +98,11 @@ export function createServices(
   const invitations = new SqlInvitationRepository(database);
   const wabaConnections = new SqlWabaConnectionRepository(database);
   const businessProfiles = new SqlWhatsAppBusinessProfileRepository(database);
+  const contactsRepo = new SqlContactsRepository(database);
+  const templatesRepo = new SqlTemplatesRepository(database);
+  const inboxRepo = new SqlInboxRepository(database);
+  const dealsRepo = new SqlDealsRepository(database);
+  const dashboardRepo = new SqlDashboardRepository(database);
 
   const jwt = new JwtAuthProvider(
     {
@@ -81,19 +115,46 @@ export function createServices(
     permissions,
   );
 
-  const events: EventBus = new InMemoryEventBus();
-  events.subscribe("WhatsAppWebhookReceived", async () => {
-    // Milestone 2 inbox ingestion subscribes here.
-  });
-
   const storage = options.storage ?? createStorageProvider(platform, env);
   const encryptionKey = platform.getEnv("ENCRYPTION_KEY") ?? "";
+  const crypto = {
+    encrypt: (plaintext: string) => encryptSecret(plaintext, encryptionKey),
+    decrypt: (payload: string) => decryptSecret(payload, encryptionKey),
+  };
+  const appId = platform.getEnv("META_APP_ID") ?? platform.getEnv("NEXT_PUBLIC_META_APP_ID") ?? "";
   const meta =
     options.meta ??
-    new MetaGraphHttpClient(
-      platform.getEnv("META_APP_ID") ?? platform.getEnv("NEXT_PUBLIC_META_APP_ID") ?? "",
-      platform.getEnv("META_APP_SECRET") ?? "",
-    );
+    new MetaGraphHttpClient(appId, platform.getEnv("META_APP_SECRET") ?? "");
+  const metaTemplates = options.metaTemplates ?? new MetaTemplateHttpClient(appId);
+  const metaMessaging = options.metaMessaging ?? new MetaMessagingHttpClient();
+
+  const events: EventBus = new InMemoryEventBus();
+  const contacts = new ContactsService(contactsRepo, permissions);
+  const templates = new TemplatesService(templatesRepo, wabaConnections, metaTemplates, permissions, crypto);
+  const dispatch = new WhatsAppDispatchService(
+    inboxRepo,
+    wabaConnections,
+    metaMessaging,
+    permissions,
+    crypto,
+    storage,
+  );
+  const inbox = new InboxService(inboxRepo, permissions, dispatch);
+  const deals = new DealsService(dealsRepo, permissions);
+  const dashboard = new DashboardService(dashboardRepo, permissions);
+  const ingestion = new WebhookIngestionService(
+    inboxRepo,
+    contactsRepo,
+    wabaConnections,
+    templates,
+    metaMessaging,
+    crypto,
+    storage,
+  );
+
+  events.subscribe<WhatsAppWebhookReceived>("WhatsAppWebhookReceived", async (event) => {
+    if (event.tenantId) await ingestion.ingest(event.tenantId, event.payload);
+  });
 
   const whatsappOnboarding = new WhatsappOnboardingService(
     wabaConnections,
@@ -101,10 +162,7 @@ export function createServices(
     meta,
     permissions,
     events,
-    {
-      encrypt: (plaintext) => encryptSecret(plaintext, encryptionKey),
-      decrypt: (payload) => decryptSecret(payload, encryptionKey),
-    },
+    crypto,
     storage,
   );
   const whatsappWebhook = new WhatsAppWebhookService(wabaConnections, events, platform);
@@ -115,11 +173,26 @@ export function createServices(
     auth: jwt,
     jwt,
     permissions,
-    repositories: { users, invitations, wabaConnections, businessProfiles },
+    repositories: {
+      users,
+      invitations,
+      wabaConnections,
+      businessProfiles,
+      contacts: contactsRepo,
+      templates: templatesRepo,
+      inbox: inboxRepo,
+      deals: dealsRepo,
+    },
     events,
     storage,
     whatsappOnboarding,
     whatsappWebhook,
+    contacts,
+    templates,
+    inbox,
+    dispatch,
+    deals,
+    dashboard,
   };
 }
 

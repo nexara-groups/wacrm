@@ -1,0 +1,123 @@
+import type { TenantContext } from "../../../core/context";
+import type { DatabaseProvider, Row } from "../../../core/database";
+import type { TemplatesRepository } from "../domain/repositories";
+import type { TemplateRecord } from "../domain/types";
+
+interface TemplateRow extends Row {
+  id: string;
+  tenant_id: string;
+  name: string;
+  category: string;
+  language: string;
+  header_type: string | null;
+  header_content: string | null;
+  body_text: string;
+  footer_text: string | null;
+  buttons_json: string | null;
+  status: string;
+  meta_template_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export class SqlTemplatesRepository implements TemplatesRepository {
+  constructor(private readonly db: DatabaseProvider) {}
+
+  async list(
+    tenant: TenantContext,
+    filters: { status?: string; category?: string; language?: string } = {},
+  ): Promise<TemplateRecord[]> {
+    const { rows } = await this.db.query<TemplateRow>(
+      `select * from message_templates
+       where tenant_id = $1
+         and ($2 is null or status = $2)
+         and ($3 is null or category = $3)
+         and ($4 is null or language = $4)
+       order by updated_at desc`,
+      [tenant.tenantId, filters.status ?? null, filters.category ?? null, filters.language ?? null],
+    );
+    return rows.map(toRecord);
+  }
+
+  async get(tenant: TenantContext, id: string): Promise<TemplateRecord | null> {
+    const { rows } = await this.db.query<TemplateRow>(
+      `select * from message_templates where tenant_id = $1 and id = $2 limit 1`,
+      [tenant.tenantId, id],
+    );
+    return rows[0] ? toRecord(rows[0]) : null;
+  }
+
+  async upsert(tenant: TenantContext, record: TemplateRecord): Promise<TemplateRecord> {
+    await this.db.query(
+      `insert into message_templates (
+         id, tenant_id, name, category, language, header_type, header_content, body_text, footer_text,
+         buttons_json, status, meta_template_id, updated_at
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       on conflict(tenant_id, name, language) do update set
+         category = excluded.category,
+         header_type = excluded.header_type,
+         header_content = excluded.header_content,
+         body_text = excluded.body_text,
+         footer_text = excluded.footer_text,
+         buttons_json = excluded.buttons_json,
+         status = excluded.status,
+         meta_template_id = excluded.meta_template_id,
+         updated_at = excluded.updated_at`,
+      [
+        record.id,
+        tenant.tenantId,
+        record.name,
+        record.category,
+        record.language,
+        record.headerType,
+        record.headerContent,
+        record.bodyText,
+        record.footerText,
+        record.buttonsJson,
+        record.status,
+        record.metaTemplateId,
+      ],
+    );
+    const saved = (await this.list(tenant)).find((item) => item.name === record.name && item.language === record.language);
+    if (!saved) throw new Error("Template upsert returned no row");
+    return saved;
+  }
+
+  async updateStatusByName(
+    tenant: TenantContext,
+    name: string,
+    language: string,
+    status: string,
+    metaTemplateId?: string | null,
+  ): Promise<void> {
+    await this.db.query(
+      `update message_templates
+       set status = $4, meta_template_id = coalesce($5, meta_template_id), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where tenant_id = $1 and name = $2 and language = $3`,
+      [tenant.tenantId, name, language, status, metaTemplateId ?? null],
+    );
+  }
+
+  async delete(tenant: TenantContext, id: string): Promise<void> {
+    await this.db.query(`delete from message_templates where tenant_id = $1 and id = $2`, [tenant.tenantId, id]);
+  }
+}
+
+function toRecord(row: TemplateRow): TemplateRecord {
+  return {
+    id: row.id,
+    tenantId: row.tenant_id,
+    name: row.name,
+    category: row.category,
+    language: row.language,
+    headerType: row.header_type,
+    headerContent: row.header_content,
+    bodyText: row.body_text,
+    footerText: row.footer_text,
+    buttonsJson: row.buttons_json,
+    status: row.status,
+    metaTemplateId: row.meta_template_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}

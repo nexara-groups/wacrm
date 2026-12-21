@@ -1,5 +1,5 @@
 import { generateMetadata } from "@/shared/seo";
-import { ComingSoon } from "@/modules/shell/presentation/coming-soon";
+import { InboxScreen } from "@/modules/inbox/presentation/inbox-screen";
 
 export const metadata = generateMetadata({
   title: "Inbox · Nexara WACRM",
@@ -8,5 +8,5 @@ export const metadata = generateMetadata({
 });
 
 export default function InboxPage() {
-  return <ComingSoon title="Inbox" />;
+  return <InboxScreen />;
 }

@@ -1,5 +1,5 @@
 import { generateMetadata } from "@/shared/seo";
-import { ComingSoon } from "@/modules/shell/presentation/coming-soon";
+import { ContactsScreen } from "@/modules/contacts/presentation/contacts-screen";
 
 export const metadata = generateMetadata({
   title: "Contacts · Nexara WACRM",
@@ -8,5 +8,5 @@ export const metadata = generateMetadata({
 });
 
 export default function ContactsPage() {
-  return <ComingSoon title="Contacts" />;
+  return <ContactsScreen />;
 }

@@ -55,7 +55,32 @@ export function BusinessProfileEditor({ connected }: { connected: boolean }) {
   }
 
   useEffect(() => {
-    if (connected) void sync();
+    if (!connected) return;
+    let cancelled = false;
+    void fetch("/api/whatsapp/business-profile")
+      .then(async (response) => {
+        const data = (await response.json()) as ProfileState & { error?: string; websites?: string[] };
+        if (cancelled) return;
+        if (!response.ok) {
+          setError(data.error ?? "Could not sync the Business Profile.");
+          return;
+        }
+        setProfile({
+          about: data.about ?? "",
+          description: data.description ?? "",
+          vertical: data.vertical ?? "OTHER",
+          address: data.address ?? "",
+          email: data.email ?? "",
+          websites: [data.websites?.[0] ?? "", data.websites?.[1] ?? ""],
+          profilePictureUrl: data.profilePictureUrl ?? null,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not sync the Business Profile.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [connected]);
 
   async function save(event: FormEvent) {

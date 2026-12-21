@@ -47,11 +47,12 @@ export class WhatsAppWebhookService {
     }
 
     const phoneNumberId = extractPhoneNumberId(payload);
-    if (!phoneNumberId) {
-      return ok({ accepted: true });
-    }
-
-    const route = await this.connections.findTenantByPhoneNumberId(phoneNumberId);
+    const wabaId = extractWabaId(payload);
+    const route = phoneNumberId
+      ? await this.connections.findTenantByPhoneNumberId(phoneNumberId)
+      : wabaId
+        ? await this.connections.findTenantByWabaId(wabaId)
+        : null;
     if (!route) {
       return ok({ accepted: true });
     }
@@ -60,7 +61,7 @@ export class WhatsAppWebhookService {
       type: "WhatsAppWebhookReceived" as const,
       occurredAt: Date.now(),
       tenantId: route.tenantId,
-      phoneNumberId,
+      phoneNumberId: route.phoneNumberId,
       payload,
     };
     await this.events.publish(event);
@@ -82,4 +83,10 @@ function extractPhoneNumberId(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const entry = (payload as { entry?: Array<{ changes?: Array<{ value?: { metadata?: { phone_number_id?: string } } }> }> }).entry;
   return entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id ?? null;
+}
+
+function extractWabaId(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const entry = (payload as { entry?: Array<{ id?: string }> }).entry;
+  return entry?.[0]?.id ?? null;
 }

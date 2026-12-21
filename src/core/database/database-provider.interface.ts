@@ -14,7 +14,7 @@ export interface Queryable {
   query<T extends Row = Row>(sql: string, params?: readonly unknown[]): Promise<QueryResult<T>>;
 }
 
-export interface Transaction extends Queryable {}
+export type Transaction = Queryable;
 
 export interface DatabaseProvider extends Queryable {
   readonly name: string;

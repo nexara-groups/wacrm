@@ -10,6 +10,7 @@ export interface WabaConnectionRepository {
   findByPhoneNumberId(tenant: TenantContext, phoneNumberId: string): Promise<WabaConnectionRecord | null>;
   /** Global webhook routing lookup by Meta phone_number_id. */
   findTenantByPhoneNumberId(phoneNumberId: string): Promise<PhoneNumberLookup | null>;
+  findTenantByWabaId(wabaId: string): Promise<PhoneNumberLookup | null>;
   upsert(tenant: TenantContext, record: Omit<WabaConnectionRecord, "createdAt" | "updatedAt">): Promise<WabaConnectionRecord>;
   disconnect(tenant: TenantContext): Promise<void>;
 }

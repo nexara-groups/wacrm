@@ -65,6 +65,24 @@ export class SqlWabaConnectionRepository implements WabaConnectionRepository {
     };
   }
 
+  async findTenantByWabaId(wabaId: string): Promise<PhoneNumberLookup | null> {
+    const { rows } = await this.db.query<WabaRow>(
+      `select tenant_id, phone_number_id, waba_id, encrypted_access_token
+       from waba_connections
+       where waba_id = $1 and status = 'connected'
+       limit 1 /* no-tenant */`,
+      [wabaId],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      tenantId: row.tenant_id,
+      phoneNumberId: row.phone_number_id,
+      wabaId: row.waba_id,
+      encryptedAccessToken: row.encrypted_access_token,
+    };
+  }
+
   async upsert(
     tenant: TenantContext,
     record: Omit<WabaConnectionRecord, "createdAt" | "updatedAt">,
