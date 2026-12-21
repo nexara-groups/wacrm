@@ -16,6 +16,7 @@ interface TemplateRow extends Row {
   buttons_json: string | null;
   status: string;
   meta_template_id: string | null;
+  rejection_reason?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -48,36 +49,72 @@ export class SqlTemplatesRepository implements TemplatesRepository {
   }
 
   async upsert(tenant: TenantContext, record: TemplateRecord): Promise<TemplateRecord> {
-    await this.db.query(
-      `insert into message_templates (
-         id, tenant_id, name, category, language, header_type, header_content, body_text, footer_text,
-         buttons_json, status, meta_template_id, updated_at
-       ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-       on conflict(tenant_id, name, language) do update set
-         category = excluded.category,
-         header_type = excluded.header_type,
-         header_content = excluded.header_content,
-         body_text = excluded.body_text,
-         footer_text = excluded.footer_text,
-         buttons_json = excluded.buttons_json,
-         status = excluded.status,
-         meta_template_id = excluded.meta_template_id,
-         updated_at = excluded.updated_at`,
-      [
-        record.id,
-        tenant.tenantId,
-        record.name,
-        record.category,
-        record.language,
-        record.headerType,
-        record.headerContent,
-        record.bodyText,
-        record.footerText,
-        record.buttonsJson,
-        record.status,
-        record.metaTemplateId,
-      ],
-    );
+    try {
+      await this.db.query(
+        `insert into message_templates (
+           id, tenant_id, name, category, language, header_type, header_content, body_text, footer_text,
+           buttons_json, status, meta_template_id, rejection_reason, updated_at
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         on conflict(tenant_id, name, language) do update set
+           category = excluded.category,
+           header_type = excluded.header_type,
+           header_content = excluded.header_content,
+           body_text = excluded.body_text,
+           footer_text = excluded.footer_text,
+           buttons_json = excluded.buttons_json,
+           status = excluded.status,
+           meta_template_id = excluded.meta_template_id,
+           rejection_reason = excluded.rejection_reason,
+           updated_at = excluded.updated_at`,
+        [
+          record.id,
+          tenant.tenantId,
+          record.name,
+          record.category,
+          record.language,
+          record.headerType,
+          record.headerContent,
+          record.bodyText,
+          record.footerText,
+          record.buttonsJson,
+          record.status,
+          record.metaTemplateId,
+          record.rejectionReason,
+        ],
+      );
+    } catch (error) {
+      if (!isMissingRejectionColumn(error)) throw error;
+      await this.db.query(
+        `insert into message_templates (
+           id, tenant_id, name, category, language, header_type, header_content, body_text, footer_text,
+           buttons_json, status, meta_template_id, updated_at
+         ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         on conflict(tenant_id, name, language) do update set
+           category = excluded.category,
+           header_type = excluded.header_type,
+           header_content = excluded.header_content,
+           body_text = excluded.body_text,
+           footer_text = excluded.footer_text,
+           buttons_json = excluded.buttons_json,
+           status = excluded.status,
+           meta_template_id = excluded.meta_template_id,
+           updated_at = excluded.updated_at`,
+        [
+          record.id,
+          tenant.tenantId,
+          record.name,
+          record.category,
+          record.language,
+          record.headerType,
+          record.headerContent,
+          record.bodyText,
+          record.footerText,
+          record.buttonsJson,
+          record.status,
+          record.metaTemplateId,
+        ],
+      );
+    }
     const saved = (await this.list(tenant)).find((item) => item.name === record.name && item.language === record.language);
     if (!saved) throw new Error("Template upsert returned no row");
     return saved;
@@ -89,13 +126,27 @@ export class SqlTemplatesRepository implements TemplatesRepository {
     language: string,
     status: string,
     metaTemplateId?: string | null,
+    rejectionReason?: string | null,
   ): Promise<void> {
-    await this.db.query(
-      `update message_templates
-       set status = $4, meta_template_id = coalesce($5, meta_template_id), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       where tenant_id = $1 and name = $2 and language = $3`,
-      [tenant.tenantId, name, language, status, metaTemplateId ?? null],
-    );
+    try {
+      await this.db.query(
+        `update message_templates
+         set status = $4,
+             meta_template_id = coalesce($5, meta_template_id),
+             rejection_reason = $6,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         where tenant_id = $1 and name = $2 and language = $3`,
+        [tenant.tenantId, name, language, status, metaTemplateId ?? null, rejectionReason ?? null],
+      );
+    } catch (error) {
+      if (!isMissingRejectionColumn(error)) throw error;
+      await this.db.query(
+        `update message_templates
+         set status = $4, meta_template_id = coalesce($5, meta_template_id), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         where tenant_id = $1 and name = $2 and language = $3`,
+        [tenant.tenantId, name, language, status, metaTemplateId ?? null],
+      );
+    }
   }
 
   async delete(tenant: TenantContext, id: string): Promise<void> {
@@ -117,7 +168,24 @@ function toRecord(row: TemplateRow): TemplateRecord {
     buttonsJson: row.buttons_json,
     status: row.status,
     metaTemplateId: row.meta_template_id,
+    rejectionReason: row.rejection_reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function isMissingRejectionColumn(error: unknown): boolean {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (current instanceof Error) {
+      parts.push(current.message);
+      current = current.cause;
+      continue;
+    }
+    parts.push(String(current));
+    break;
+  }
+  const text = parts.join(" ");
+  return /rejection_reason/i.test(text) && /(no such column|no column named)/i.test(text);
 }

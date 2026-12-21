@@ -3,10 +3,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconPlus } from "@/shared/ui/animated-icons";
+import { formatRejectionReason } from "../domain/rejection-reason";
+import {
+  TEMPLATE_CATEGORIES,
+  TEMPLATE_LANGUAGES,
+  normalizeTemplateName,
+  sampleValuesFor,
+} from "../domain/template-form";
 
 interface Template {
   id: string;
@@ -17,15 +25,23 @@ interface Template {
   status: string;
   headerType: string | null;
   footerText: string | null;
+  rejectionReason: string | null;
 }
+
+const FETCH_INIT: RequestInit = { cache: "no-store" };
 
 export function TemplatesScreen() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: "",
-    category: "Marketing",
+    category: "MARKETING",
     language: "en_US",
     bodyText: "Hello {{1}}, your order is ready.",
     footerText: "",
@@ -33,31 +49,84 @@ export function TemplatesScreen() {
     headerContent: "",
   });
 
-  async function load() {
+  async function load(nextStatus = status) {
     const params = new URLSearchParams();
-    if (status) params.set("status", status);
-    const response = await fetch(`/api/templates?${params}`);
-    if (response.ok) setTemplates(await response.json());
+    if (nextStatus) params.set("status", nextStatus);
+    const response = await fetch(`/api/templates?${params}`, FETCH_INIT);
+    if (!response.ok) {
+      throw new Error(await readError(response, "Could not load templates."));
+    }
+    setTemplates(await response.json());
   }
 
   useEffect(() => {
+    let cancelled = false;
     const params = new URLSearchParams();
     if (status) params.set("status", status);
-    void fetch(`/api/templates?${params}`).then(async (response) => {
-      if (response.ok) setTemplates(await response.json());
-    });
+    setLoading(true);
+    setError(null);
+    void fetch(`/api/templates?${params}`, FETCH_INIT)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await readError(response, "Could not load templates."));
+        const data = (await response.json()) as Template[];
+        if (!cancelled) setTemplates(data);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load templates.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [status]);
+
+  async function syncFromMeta() {
+    setSyncing(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/templates/sync", { method: "POST", cache: "no-store" });
+      if (!response.ok) throw new Error(await readError(response, "Could not sync templates from Meta."));
+      const result = (await response.json()) as { synced?: number };
+      await load();
+      setNotice(
+        result.synced === 1
+          ? "Synced 1 template from Meta."
+          : `Synced ${result.synced ?? 0} templates from Meta.`,
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not sync templates from Meta.");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    await fetch("/api/templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    setOpen(false);
-    await load();
+    setCreating(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, name: normalizeTemplateName(form.name, true) }),
+      });
+      if (!response.ok) throw new Error(await readError(response, "Could not create the template."));
+      setOpen(false);
+      await load();
+      setNotice("Template submitted to Meta. The list is updated below.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create the template.");
+    } finally {
+      setCreating(false);
+    }
   }
+
+  const busy = loading || syncing || creating;
 
   return (
     <div className="space-y-4">
@@ -66,19 +135,40 @@ export function TemplatesScreen() {
           <p className="text-[var(--t-3)]">Sync Meta templates and submit new ones for approval.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => void fetch("/api/templates/sync", { method: "POST" }).then(() => load())}>
-            Sync from Meta
+          <Button variant="outline" onClick={() => void syncFromMeta()} disabled={busy}>
+            {syncing ? "Syncing…" : "Sync from Meta"}
           </Button>
-          <Button className="nx-icon-host" onClick={() => setOpen(true)}><IconPlus /> Create template</Button>
+          <Button className="nx-icon-host" onClick={() => setOpen(true)} disabled={busy}>
+            <IconPlus /> Create template
+          </Button>
         </div>
       </div>
-      <select className="h-8 rounded-lg border px-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
+      <select
+        className="h-8 rounded-lg border px-2 text-sm"
+        value={status}
+        onChange={(e) => setStatus(e.target.value)}
+        disabled={syncing || creating}
+      >
         <option value="">All statuses</option>
         <option>APPROVED</option>
         <option>PENDING</option>
         <option>REJECTED</option>
         <option>Draft</option>
       </select>
+      {error ? (
+        <p className="rounded-lg border border-[var(--nx-error)]/30 bg-[var(--nx-error)]/8 p-3 text-sm text-[var(--nx-error)]">{error}</p>
+      ) : null}
+      {notice ? (
+        <p className="rounded-lg border border-[var(--nx-success)]/30 bg-[var(--nx-success)]/8 p-3 text-sm text-[var(--nx-success)]">{notice}</p>
+      ) : null}
+      {loading ? <p className="text-sm text-muted-foreground">Loading templates…</p> : null}
+      {!loading && templates.length === 0 ? (
+        <p className="rounded-xl border bg-muted/40 p-4 text-sm text-muted-foreground">
+          {status
+            ? `No templates match the ${status} filter.`
+            : "No templates yet. Sync from Meta or create a template to get started."}
+        </p>
+      ) : null}
       <div className="grid gap-3 md:grid-cols-2">
         {templates.map((template) => (
           <Card key={template.id}>
@@ -89,28 +179,99 @@ export function TemplatesScreen() {
             <CardContent>
               <p className="text-sm text-muted-foreground">{template.category} · {template.language}</p>
               <p className="mt-2 text-sm">{template.bodyText}</p>
+              {template.status === "REJECTED" ? (
+                <p className="mt-3 rounded-lg border border-[var(--nx-error)]/30 bg-[var(--nx-error)]/8 p-3 text-sm text-[var(--nx-error)]">
+                  {formatRejectionReason(template.rejectionReason)}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
         ))}
       </div>
       {open ? (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4">
-          <form className="grid w-full max-w-3xl gap-4 rounded-xl bg-card p-5 md:grid-cols-2" onSubmit={create}>
-            <div className="space-y-2">
-              <Input placeholder="template_name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-              <Input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-              <Input value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} />
-              <Textarea value={form.bodyText} onChange={(e) => setForm({ ...form, bodyText: e.target.value })} />
-              <Input placeholder="Footer" value={form.footerText} onChange={(e) => setForm({ ...form, footerText: e.target.value })} />
+        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <form
+            className="grid max-h-[90vh] w-full max-w-3xl gap-4 overflow-y-auto rounded-xl border bg-[var(--m-scene)] p-5 shadow-[var(--m-raised-shadow)] md:grid-cols-2"
+            onSubmit={create}
+          >
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-name">Template name</Label>
+                <Input
+                  id="tpl-name"
+                  placeholder="order_ready"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: normalizeTemplateName(e.target.value) })}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">Lowercase letters, numbers, and underscores only — e.g. order_ready</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-category">Category</Label>
+                <select
+                  id="tpl-category"
+                  className="h-8 w-full rounded-lg border px-2 text-sm"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                >
+                  {TEMPLATE_CATEGORIES.map((category) => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-language">Language</Label>
+                <select
+                  id="tpl-language"
+                  className="h-8 w-full rounded-lg border px-2 text-sm"
+                  value={form.language}
+                  onChange={(e) => setForm({ ...form, language: e.target.value })}
+                >
+                  {TEMPLATE_LANGUAGES.map((language) => (
+                    <option key={language.value} value={language.value}>{language.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-header">Header</Label>
+                <Input
+                  id="tpl-header"
+                  placeholder="Optional header text"
+                  value={form.headerContent}
+                  onChange={(e) => setForm({ ...form, headerContent: e.target.value, headerType: "text" })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-body">Message body</Label>
+                <Textarea
+                  id="tpl-body"
+                  value={form.bodyText}
+                  onChange={(e) => setForm({ ...form, bodyText: e.target.value })}
+                  required
+                />
+                <p className="text-xs text-muted-foreground">Use {"{{1}}"}, {"{{2}}"} for variables</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-footer">Footer (optional)</Label>
+                <Input
+                  id="tpl-footer"
+                  placeholder="Footer"
+                  maxLength={60}
+                  value={form.footerText}
+                  onChange={(e) => setForm({ ...form, footerText: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">Max 60 characters</p>
+              </div>
+              {error ? <p className="text-sm text-[var(--nx-error)]">{error}</p> : null}
               <div className="flex gap-2">
-                <Button type="submit">Submit to Meta</Button>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                <Button type="submit" disabled={creating}>{creating ? "Submitting…" : "Submit to Meta"}</Button>
+                <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={creating}>Cancel</Button>
               </div>
             </div>
             <div className="rounded-xl bg-[#dfe4ea] p-4">
               <div className="ml-auto max-w-[90%] rounded-2xl bg-white p-3 text-sm text-[#111A24] shadow">
-                {form.headerContent ? <p className="font-medium">{form.headerContent}</p> : null}
-                <p>{form.bodyText.replace("{{1}}", "Alex")}</p>
+                {form.headerContent ? <p className="font-medium">{previewText(form.headerContent)}</p> : null}
+                <p>{previewText(form.bodyText)}</p>
                 {form.footerText ? <p className="mt-2 text-xs text-muted-foreground">{form.footerText}</p> : null}
               </div>
             </div>
@@ -119,4 +280,18 @@ export function TemplatesScreen() {
       ) : null}
     </div>
   );
+}
+
+function previewText(text: string): string {
+  const samples = sampleValuesFor(text);
+  return text.replace(/\{\{(\d+)\}\}/g, (_, index: string) => samples[Number(index) - 1] ?? `Sample ${index}`);
+}
+
+async function readError(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await response.json()) as { error?: string };
+    return data.error ?? fallback;
+  } catch {
+    return fallback;
+  }
 }

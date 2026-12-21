@@ -71,7 +71,8 @@ export function ManualConnectPanel({ onConnected }: { onConnected: () => void })
         </div>
         <div className="space-y-2">
           <Label htmlFor="manual-pin">PIN (optional)</Label>
-          <Input id="manual-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} />
+          <Input id="manual-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} inputMode="numeric" />
+          <p className="text-xs text-muted-foreground">Leave blank to generate a 6-digit PIN automatically.</p>
         </div>
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

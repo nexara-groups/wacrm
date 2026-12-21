@@ -11,6 +11,7 @@ export interface TemplatesRepository {
     language: string,
     status: string,
     metaTemplateId?: string | null,
+    rejectionReason?: string | null,
   ): Promise<void>;
   delete(tenant: TenantContext, id: string): Promise<void>;
 }

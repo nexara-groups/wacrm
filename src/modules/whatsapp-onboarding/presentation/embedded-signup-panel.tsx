@@ -129,7 +129,8 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
       <p className="text-sm text-muted-foreground">{status}</p>
       <div className="space-y-2">
         <Label htmlFor="es-pin">Optional 6-digit PIN</Label>
-        <Input id="es-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} />
+        <Input id="es-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} inputMode="numeric" />
+        <p className="text-xs text-muted-foreground">Leave blank to generate a 6-digit PIN automatically.</p>
       </div>
       <Button onClick={launch} disabled={!sdkReady || !configId || pending}>
         {pending ? "Connecting…" : "Launch Meta Embedded Signup"}

@@ -6,6 +6,7 @@ import type { PermissionService } from "../../../core/rbac";
 import type { StorageProvider } from "../../../core/storage";
 import type { MetaGraphClient } from "../domain/meta-graph-client";
 import { validateBusinessProfile, validateProfilePhoto } from "../domain/profile-validation";
+import { resolveRegistrationPin } from "../domain/registration-pin";
 import type {
   WabaConnectionRepository,
   WhatsAppBusinessProfileRepository,
@@ -258,7 +259,7 @@ export class WhatsappOnboardingService {
       method: OnboardingMethod;
     },
   ): Promise<ConnectionStatusView> {
-    await this.meta.registerPhone(input.phoneNumberId, input.accessToken, input.pin);
+    await this.meta.registerPhone(input.phoneNumberId, input.accessToken, resolveRegistrationPin(input.pin));
     await this.meta.subscribeWaba(input.wabaId, input.accessToken);
     const phone = await this.meta.getPhoneInfo(input.phoneNumberId, input.accessToken);
     const encrypted = await this.crypto.encrypt(input.accessToken);

@@ -6,6 +6,10 @@ export async function GET(request: Request) {
   const result = await services.contacts.exportCsv(ctx);
   if (!result.ok) return jsonResult(result);
   return new Response(result.value, {
-    headers: { "Content-Type": "text/csv", "Content-Disposition": "attachment; filename=contacts.csv" },
+    headers: {
+      "Content-Type": "text/csv",
+      "Content-Disposition": "attachment; filename=contacts.csv",
+      "Cache-Control": "private, no-store",
+    },
   });
 }

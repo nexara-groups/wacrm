@@ -89,8 +89,33 @@ describe("WhatsappOnboardingService", () => {
       expect(result.value.wabaId).toBe("waba_1");
     }
     expect(meta.exchangeCode).toHaveBeenCalledWith("auth-code");
-    expect(meta.registerPhone).toHaveBeenCalled();
+    expect(meta.registerPhone).toHaveBeenCalledWith("pn_1", "meta-token", expect.stringMatching(/^\d{6}$/));
     expect(meta.subscribeWaba).toHaveBeenCalled();
+  });
+
+  it("uses a provided 6-digit PIN when registering the phone", async () => {
+    const { service, meta } = await createService();
+    const result = await service.completeEmbeddedSignup(ownerContext(), {
+      code: "auth-code",
+      wabaId: "waba_1",
+      phoneNumberId: "pn_1",
+      pin: "123456",
+    });
+    expect(result.ok).toBe(true);
+    expect(meta.registerPhone).toHaveBeenCalledWith("pn_1", "meta-token", "123456");
+  });
+
+  it("rejects a PIN that is not 6 digits", async () => {
+    const { service, meta } = await createService();
+    const result = await service.connectManual(ownerContext(), {
+      accessToken: "manual-token",
+      wabaId: "waba_1",
+      phoneNumberId: "pn_1",
+      pin: "12ab",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("VALIDATION");
+    expect(meta.registerPhone).not.toHaveBeenCalled();
   });
 
   it("looks up the phone number when Embedded Signup only returns a WABA", async () => {
@@ -105,13 +130,14 @@ describe("WhatsappOnboardingService", () => {
   });
 
   it("connects with the manual fallback", async () => {
-    const { service } = await createService();
+    const { service, meta } = await createService();
     const result = await service.connectManual(ownerContext(), {
       accessToken: "manual-token",
       wabaId: "waba_1",
       phoneNumberId: "pn_1",
     });
     expect(result.ok).toBe(true);
+    expect(meta.registerPhone).toHaveBeenCalledWith("pn_1", "manual-token", expect.stringMatching(/^\d{6}$/));
   });
 
   it("validates Business Profile limits before calling Meta", async () => {

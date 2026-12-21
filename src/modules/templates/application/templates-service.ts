@@ -4,6 +4,7 @@ import { isAuthenticated, type RequestContext } from "../../../core/context";
 import type { PermissionService } from "../../../core/rbac";
 import type { WabaConnectionRepository } from "../../whatsapp-onboarding/domain/repositories";
 import type { TemplatesRepository } from "../domain/repositories";
+import { sampleValuesFor, validateTemplateWrite } from "../domain/template-form";
 import type { MetaTemplateClient, TemplateRecord, TemplateWriteInput } from "../domain/types";
 
 export interface TokenCrypto {
@@ -54,6 +55,7 @@ export class TemplatesService {
             buttonsJson: null,
             status: item.status,
             metaTemplateId: item.id,
+            rejectionReason: item.status === "REJECTED" ? (item.rejectedReason ?? null) : null,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           },
@@ -68,9 +70,7 @@ export class TemplatesService {
   async create(ctx: RequestContext, input: TemplateWriteInput): Promise<Result<TemplateRecord>> {
     try {
       const auth = this.require(ctx, "templates:manage");
-      if (!input.name.trim() || !input.bodyText.trim()) {
-        throw AppError.validation("Template name and body are required.");
-      }
+      const validated = validateTemplateWrite(input);
       const connection = await this.requireConnection(auth.tenantId);
       const token = await this.crypto.decrypt(connection.encryptedAccessToken);
       const components: unknown[] = [];
@@ -81,10 +81,21 @@ export class TemplatesService {
           example: { header_handle: [input.headerContent] },
         });
       } else if (input.headerType === "text" && input.headerContent) {
-        components.push({ type: "HEADER", format: "TEXT", text: input.headerContent });
+        const headerSamples = sampleValuesFor(input.headerContent);
+        components.push({
+          type: "HEADER",
+          format: "TEXT",
+          text: input.headerContent,
+          ...(headerSamples.length > 0 ? { example: { header_text: headerSamples } } : {}),
+        });
       }
-      components.push({ type: "BODY", text: input.bodyText });
-      if (input.footerText) components.push({ type: "FOOTER", text: input.footerText });
+      const bodySamples = sampleValuesFor(validated.bodyText);
+      components.push({
+        type: "BODY",
+        text: validated.bodyText,
+        ...(bodySamples.length > 0 ? { example: { body_text: [bodySamples] } } : {}),
+      });
+      if (validated.footerText) components.push({ type: "FOOTER", text: validated.footerText });
       if (input.buttons?.length) {
         components.push({
           type: "BUTTONS",
@@ -96,9 +107,9 @@ export class TemplatesService {
         });
       }
       const created = await this.meta.createTemplate(connection.wabaId, token, {
-        name: input.name,
-        language: input.language,
-        category: input.category.toUpperCase(),
+        name: validated.name,
+        language: validated.language,
+        category: validated.category,
         components,
       });
       const saved = await this.templates.upsert(
@@ -106,16 +117,17 @@ export class TemplatesService {
         {
           id: crypto.randomUUID(),
           tenantId: auth.tenantId,
-          name: input.name,
-          category: input.category,
-          language: input.language,
+          name: validated.name,
+          category: validated.category,
+          language: validated.language,
           headerType: input.headerType ?? null,
           headerContent: input.headerContent ?? null,
-          bodyText: input.bodyText,
-          footerText: input.footerText ?? null,
+          bodyText: validated.bodyText,
+          footerText: validated.footerText,
           buttonsJson: input.buttons ? JSON.stringify(input.buttons) : null,
           status: created.status || "PENDING",
           metaTemplateId: created.id,
+          rejectionReason: null,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         },
@@ -156,8 +168,22 @@ export class TemplatesService {
     }
   }
 
-  async applyStatusUpdate(tenantId: string, name: string, language: string, status: string, metaId?: string) {
-    await this.templates.updateStatusByName({ tenantId }, name, language || "en_US", status, metaId);
+  async applyStatusUpdate(
+    tenantId: string,
+    name: string,
+    language: string,
+    status: string,
+    metaId?: string,
+    rejectionReason?: string | null,
+  ) {
+    await this.templates.updateStatusByName(
+      { tenantId },
+      name,
+      language || "en_US",
+      status,
+      metaId,
+      status === "REJECTED" ? (rejectionReason ?? null) : null,
+    );
   }
 
   private require(ctx: RequestContext, permission: Parameters<PermissionService["canInTenant"]>[1]) {

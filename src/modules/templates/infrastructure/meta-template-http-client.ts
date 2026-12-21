@@ -14,8 +14,20 @@ export class MetaTemplateHttpClient implements MetaTemplateClient {
       category: string;
       language: string;
       components?: unknown[];
-    }> }>(`${BASE}/${wabaId}/message_templates?limit=200`, accessToken);
-    return data.data ?? [];
+      rejected_reason?: string | null;
+    }> }>(
+      `${BASE}/${wabaId}/message_templates?limit=200&fields=id,name,status,category,language,components,rejected_reason`,
+      accessToken,
+    );
+    return (data.data ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      status: item.status,
+      category: item.category,
+      language: item.language,
+      components: item.components,
+      rejectedReason: item.rejected_reason ?? null,
+    }));
   }
 
   async createTemplate(wabaId: string, accessToken: string, payload: unknown) {

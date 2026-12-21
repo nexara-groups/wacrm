@@ -11,6 +11,7 @@ export interface TemplateRecord {
   readonly buttonsJson: string | null;
   readonly status: string;
   readonly metaTemplateId: string | null;
+  readonly rejectionReason: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -35,6 +36,7 @@ export interface MetaTemplateClient {
       category: string;
       language: string;
       components?: unknown[];
+      rejectedReason?: string | null;
     }>
   >;
   createTemplate(wabaId: string, accessToken: string, payload: unknown): Promise<{ id: string; status: string }>;

@@ -4,6 +4,7 @@ import { tryNormalizeE164 } from "../../contacts/domain/phone";
 import type { TemplatesService } from "../../templates/application/templates-service";
 import type { WabaConnectionRepository } from "../../whatsapp-onboarding/domain/repositories";
 import type { InboxRepository } from "../domain/repositories";
+import { composeRejectionReason } from "../../templates/domain/rejection-reason";
 import type { MetaMessagingClient } from "../domain/types";
 
 export interface TokenCrypto {
@@ -24,6 +25,9 @@ interface WebhookPayload {
         message_template_name?: string;
         message_template_language?: string;
         message_template_id?: string;
+        reason?: string | null;
+        rejected_reason?: string | null;
+        rejection_info?: { reason?: string | null; recommendation?: string | null };
       };
     }>;
   }>;
@@ -51,6 +55,10 @@ export class WebhookIngestionService {
             change.value.message_template_language ?? "en_US",
             change.value.event ?? "PENDING",
             change.value.message_template_id,
+            composeRejectionReason(
+              change.value.reason ?? change.value.rejected_reason,
+              change.value.rejection_info?.reason,
+            ),
           );
           continue;
         }
