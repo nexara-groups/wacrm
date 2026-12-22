@@ -49,6 +49,7 @@ describe("TemplatesService", () => {
           rejectedReason: "INVALID_FORMAT",
         }]),
         createTemplate: vi.fn(),
+        editTemplate: vi.fn(),
         deleteTemplate: vi.fn(),
         uploadImageHeader: vi.fn(),
       },
@@ -98,7 +99,7 @@ describe("TemplatesService", () => {
     const service = new TemplatesService(
       repo,
       new SqlWabaConnectionRepository(provider),
-      { listTemplates: vi.fn(), createTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() },
+      { listTemplates: vi.fn(), createTemplate: vi.fn(), editTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() },
       new PermissionService(),
       { decrypt: async (value) => value },
     );
@@ -145,6 +146,7 @@ describe("TemplatesService", () => {
         listTemplates: vi.fn(),
         createTemplate,
         deleteTemplate: vi.fn(),
+        editTemplate: vi.fn(),
         uploadImageHeader: vi.fn(),
       },
       new PermissionService(),
@@ -182,4 +184,94 @@ describe("TemplatesService", () => {
       }),
     );
   });
+
+  it("edits a rejected template through Meta and clears the rejection locally", async () => {
+    const { provider } = await createMigratedTestDb();
+    await provider.query(`insert into tenants (id, name, slug) values ($1, $2, $3) /* no-tenant */`, ["tenant_1", "A", "a"]);
+    const connections = new SqlWabaConnectionRepository(provider);
+    await connections.upsert(
+      { tenantId: "tenant_1" },
+      {
+        id: "c1",
+        tenantId: "tenant_1",
+        wabaId: "waba_1",
+        businessId: null,
+        phoneNumberId: "pn_1",
+        displayPhoneNumber: "+1",
+        verifiedName: "A",
+        encryptedAccessToken: "enc:token",
+        onboardingMethod: "manual",
+        status: "connected",
+        tokenExpiresAt: null,
+        webhookSubscribedAt: null,
+      },
+    );
+    const repo = new SqlTemplatesRepository(provider);
+    await repo.upsert(
+      { tenantId: "tenant_1" },
+      {
+        id: "tpl_1",
+        tenantId: "tenant_1",
+        name: "promo_blast",
+        category: "MARKETING",
+        language: "en_US",
+        headerType: null,
+        headerContent: null,
+        bodyText: "Sale {{1}}{{2}}",
+        footerText: null,
+        buttonsJson: null,
+        status: "REJECTED",
+        metaTemplateId: "mt_edit",
+        rejectionReason: "INVALID_FORMAT",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    );
+    const editTemplate = vi.fn(async () => ({ success: true }));
+    const service = new TemplatesService(
+      repo,
+      connections,
+      {
+        listTemplates: vi.fn(),
+        createTemplate: vi.fn(),
+        editTemplate,
+        deleteTemplate: vi.fn(),
+        uploadImageHeader: vi.fn(),
+      },
+      new PermissionService(),
+      { decrypt: async (value) => value.replace("enc:", "") },
+    );
+    const result = await service.update(
+      {
+        requestId: "r",
+        accessToken: "t",
+        user: { userId: "u1", tenantId: "tenant_1", email: "a@b.c", role: "owner" },
+        tenant: { tenantId: "tenant_1" },
+      },
+      "tpl_1",
+      {
+        name: "ignored_name",
+        category: "UTILITY",
+        language: "hi",
+        bodyText: "Hello {{1}}, your order is ready.",
+        footerText: "Nexara",
+      },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.name).toBe("promo_blast");
+    expect(result.value.language).toBe("en_US");
+    expect(result.value.category).toBe("UTILITY");
+    expect(result.value.status).toBe("PENDING");
+    expect(result.value.rejectionReason).toBeNull();
+    expect(editTemplate).toHaveBeenCalledWith(
+      "mt_edit",
+      "token",
+      expect.objectContaining({
+        category: "UTILITY",
+        components: expect.arrayContaining([expect.objectContaining({ type: "BODY" })]),
+      }),
+    );
+  });
 });
+

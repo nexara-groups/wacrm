@@ -17,6 +17,7 @@ interface ContactRow extends Row {
   email: string | null;
   company: string | null;
   avatar_url: string | null;
+  opted_out?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -96,8 +97,8 @@ export class SqlContactsRepository implements ContactsRepository {
     input: ContactWriteInput & { id: string; phone: string },
   ): Promise<ContactRecord> {
     await this.db.query(
-      `insert into contacts (id, tenant_id, phone, name, email, company) values ($1, $2, $3, $4, $5, $6)`,
-      [input.id, tenant.tenantId, input.phone, input.name ?? null, input.email ?? null, input.company ?? null],
+      `insert into contacts (id, tenant_id, phone, name, email, company, opted_out) values ($1, $2, $3, $4, $5, $6, $7)`,
+      [input.id, tenant.tenantId, input.phone, input.name ?? null, input.email ?? null, input.company ?? null, input.optedOut ? 1 : 0],
     );
     const created = await this.findByPhone(tenant, input.phone);
     if (!created) throw new Error("Contact insert returned no row");
@@ -106,9 +107,17 @@ export class SqlContactsRepository implements ContactsRepository {
 
   async update(tenant: TenantContext, contactId: string, input: ContactWriteInput): Promise<ContactRecord | null> {
     await this.db.query(
-      `update contacts set phone = $3, name = $4, email = $5, company = $6, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      `update contacts set phone = $3, name = $4, email = $5, company = $6, opted_out = coalesce($7, opted_out), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        where tenant_id = $1 and id = $2`,
-      [tenant.tenantId, contactId, input.phone, input.name ?? null, input.email ?? null, input.company ?? null],
+      [
+        tenant.tenantId,
+        contactId,
+        input.phone,
+        input.name ?? null,
+        input.email ?? null,
+        input.company ?? null,
+        input.optedOut === undefined ? null : input.optedOut ? 1 : 0,
+      ],
     );
     const detail = await this.get(tenant, contactId);
     return detail;
@@ -250,6 +259,7 @@ function toContact(row: ContactRow): Omit<ContactRecord, "tags"> {
     email: row.email,
     company: row.company,
     avatarUrl: row.avatar_url,
+    optedOut: Number(row.opted_out ?? 0) === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

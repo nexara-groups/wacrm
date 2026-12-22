@@ -24,30 +24,48 @@ interface Template {
   bodyText: string;
   status: string;
   headerType: string | null;
+  headerContent: string | null;
   footerText: string | null;
+  buttonsJson: string | null;
   rejectionReason: string | null;
 }
 
+interface TemplateForm {
+  name: string;
+  category: string;
+  language: string;
+  bodyText: string;
+  footerText: string;
+  headerType: string;
+  headerContent: string;
+  buttonsText: string;
+}
+
+const EMPTY_FORM: TemplateForm = {
+  name: "",
+  category: "MARKETING",
+  language: "en_US",
+  bodyText: "Hello {{1}}, your order is ready.",
+  footerText: "",
+  headerType: "text",
+  headerContent: "",
+  buttonsText: "",
+};
+
 const FETCH_INIT: RequestInit = { cache: "no-store" };
+const EDITABLE_STATUSES = new Set(["REJECTED", "APPROVED", "PAUSED", "Draft", "DRAFT"]);
 
 export function TemplatesScreen() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Template | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    name: "",
-    category: "MARKETING",
-    language: "en_US",
-    bodyText: "Hello {{1}}, your order is ready.",
-    footerText: "",
-    headerType: "text",
-    headerContent: "",
-  });
+  const [form, setForm] = useState<TemplateForm>(EMPTY_FORM);
 
   async function load(nextStatus = status) {
     const params = new URLSearchParams();
@@ -103,24 +121,55 @@ export function TemplatesScreen() {
     }
   }
 
-  async function create(event: FormEvent) {
+  function openCreate() {
+    setEditing(null);
+    setForm(EMPTY_FORM);
+    setError(null);
+    setOpen(true);
+  }
+
+  function openEdit(template: Template) {
+    setEditing(template);
+    setForm({
+      name: template.name,
+      category: template.category,
+      language: template.language,
+      bodyText: template.bodyText,
+      footerText: template.footerText ?? "",
+      headerType: template.headerType ?? "text",
+      headerContent: template.headerContent ?? "",
+      buttonsText: buttonsToText(template.buttonsJson),
+    });
+    setError(null);
+    setOpen(true);
+  }
+
+  async function save(event: FormEvent) {
     event.preventDefault();
     setCreating(true);
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch("/api/templates", {
-        method: "POST",
+      const payload = {
+        ...form,
+        name: normalizeTemplateName(form.name, true),
+        buttons: parseButtons(form.buttonsText),
+      };
+      const response = await fetch(editing ? `/api/templates/${editing.id}` : "/api/templates", {
+        method: editing ? "PATCH" : "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, name: normalizeTemplateName(form.name, true) }),
+        body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error(await readError(response, "Could not create the template."));
+      if (!response.ok) {
+        throw new Error(await readError(response, editing ? "Could not resubmit the template." : "Could not create the template."));
+      }
       setOpen(false);
+      setEditing(null);
       await load();
-      setNotice("Template submitted to Meta. The list is updated below.");
+      setNotice(editing ? "Template resubmitted to Meta. The list is updated below." : "Template submitted to Meta. The list is updated below.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not create the template.");
+      setError(cause instanceof Error ? cause.message : "Could not save the template.");
     } finally {
       setCreating(false);
     }
@@ -138,7 +187,7 @@ export function TemplatesScreen() {
           <Button variant="outline" onClick={() => void syncFromMeta()} disabled={busy}>
             {syncing ? "Syncing…" : "Sync from Meta"}
           </Button>
-          <Button className="nx-icon-host" onClick={() => setOpen(true)} disabled={busy}>
+          <Button className="nx-icon-host" onClick={openCreate} disabled={busy}>
             <IconPlus /> Create template
           </Button>
         </div>
@@ -153,9 +202,10 @@ export function TemplatesScreen() {
         <option>APPROVED</option>
         <option>PENDING</option>
         <option>REJECTED</option>
+        <option>PAUSED</option>
         <option>Draft</option>
       </select>
-      {error ? (
+      {error && !open ? (
         <p className="rounded-lg border border-[var(--nx-error)]/30 bg-[var(--nx-error)]/8 p-3 text-sm text-[var(--nx-error)]">{error}</p>
       ) : null}
       {notice ? (
@@ -184,6 +234,16 @@ export function TemplatesScreen() {
                   {formatRejectionReason(template.rejectionReason)}
                 </p>
               ) : null}
+              {EDITABLE_STATUSES.has(template.status) ? (
+                <Button
+                  className="mt-3"
+                  variant="outline"
+                  onClick={() => openEdit(template)}
+                  disabled={busy}
+                >
+                  {template.status === "REJECTED" ? "Edit & Resubmit" : "Edit"}
+                </Button>
+              ) : null}
             </CardContent>
           </Card>
         ))}
@@ -192,7 +252,7 @@ export function TemplatesScreen() {
         <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
           <form
             className="grid max-h-[90vh] w-full max-w-3xl gap-4 overflow-y-auto rounded-xl border bg-[var(--m-scene)] p-5 shadow-[var(--m-raised-shadow)] md:grid-cols-2"
-            onSubmit={create}
+            onSubmit={save}
           >
             <div className="space-y-3">
               <div className="space-y-1.5">
@@ -203,8 +263,13 @@ export function TemplatesScreen() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: normalizeTemplateName(e.target.value) })}
                   required
+                  readOnly={Boolean(editing)}
                 />
-                <p className="text-xs text-muted-foreground">Lowercase letters, numbers, and underscores only — e.g. order_ready</p>
+                <p className="text-xs text-muted-foreground">
+                  {editing
+                    ? "Meta locks the template name after it is created."
+                    : "Lowercase letters, numbers, and underscores only — e.g. order_ready"}
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="tpl-category">Category</Label>
@@ -221,16 +286,23 @@ export function TemplatesScreen() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="tpl-language">Language</Label>
-                <select
-                  id="tpl-language"
-                  className="h-8 w-full rounded-lg border px-2 text-sm"
-                  value={form.language}
-                  onChange={(e) => setForm({ ...form, language: e.target.value })}
-                >
-                  {TEMPLATE_LANGUAGES.map((language) => (
-                    <option key={language.value} value={language.value}>{language.label}</option>
-                  ))}
-                </select>
+                {editing ? (
+                  <Input id="tpl-language" value={form.language} readOnly />
+                ) : (
+                  <select
+                    id="tpl-language"
+                    className="h-8 w-full rounded-lg border px-2 text-sm"
+                    value={form.language}
+                    onChange={(e) => setForm({ ...form, language: e.target.value })}
+                  >
+                    {TEMPLATE_LANGUAGES.map((language) => (
+                      <option key={language.value} value={language.value}>{language.label}</option>
+                    ))}
+                  </select>
+                )}
+                {editing ? (
+                  <p className="text-xs text-muted-foreground">Meta locks the template language after it is created.</p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="tpl-header">Header</Label>
@@ -262,10 +334,22 @@ export function TemplatesScreen() {
                 />
                 <p className="text-xs text-muted-foreground">Max 60 characters</p>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="tpl-buttons">Buttons (optional)</Label>
+                <Input
+                  id="tpl-buttons"
+                  placeholder="Yes, No"
+                  value={form.buttonsText}
+                  onChange={(e) => setForm({ ...form, buttonsText: e.target.value })}
+                />
+                <p className="text-xs text-muted-foreground">Comma-separated quick reply labels</p>
+              </div>
               {error ? <p className="text-sm text-[var(--nx-error)]">{error}</p> : null}
               <div className="flex gap-2">
-                <Button type="submit" disabled={creating}>{creating ? "Submitting…" : "Submit to Meta"}</Button>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={creating}>Cancel</Button>
+                <Button type="submit" disabled={creating}>
+                  {creating ? "Submitting…" : editing ? (editing.status === "REJECTED" ? "Edit & Resubmit" : "Save and resubmit") : "Submit to Meta"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => { setOpen(false); setEditing(null); }} disabled={creating}>Cancel</Button>
               </div>
             </div>
             <div className="rounded-xl bg-[#dfe4ea] p-4">
@@ -285,6 +369,24 @@ export function TemplatesScreen() {
 function previewText(text: string): string {
   const samples = sampleValuesFor(text);
   return text.replace(/\{\{(\d+)\}\}/g, (_, index: string) => samples[Number(index) - 1] ?? `Sample ${index}`);
+}
+
+function parseButtons(value: string): Array<{ type: string; text: string }> {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((text) => ({ type: "QUICK_REPLY", text }));
+}
+
+function buttonsToText(buttonsJson: string | null): string {
+  if (!buttonsJson) return "";
+  try {
+    const parsed = JSON.parse(buttonsJson) as Array<{ text?: string }>;
+    return parsed.map((item) => item.text).filter(Boolean).join(", ");
+  } catch {
+    return "";
+  }
 }
 
 async function readError(response: Response, fallback: string): Promise<string> {

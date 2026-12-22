@@ -102,7 +102,7 @@ describe("Broadcasts audience, recipients, and webhook status", () => {
     const templates = new TemplatesService(
       new SqlTemplatesRepository(provider),
       new SqlWabaConnectionRepository(provider),
-      { listTemplates: vi.fn(), createTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() },
+      { listTemplates: vi.fn(), createTemplate: vi.fn(), editTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() },
       new PermissionService(),
       { decrypt: async (value) => value },
     );

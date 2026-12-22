@@ -73,39 +73,7 @@ export class TemplatesService {
       const validated = validateTemplateWrite(input);
       const connection = await this.requireConnection(auth.tenantId);
       const token = await this.crypto.decrypt(connection.encryptedAccessToken);
-      const components: unknown[] = [];
-      if (input.headerType === "image" && input.headerContent) {
-        components.push({
-          type: "HEADER",
-          format: "IMAGE",
-          example: { header_handle: [input.headerContent] },
-        });
-      } else if (input.headerType === "text" && input.headerContent) {
-        const headerSamples = sampleValuesFor(input.headerContent);
-        components.push({
-          type: "HEADER",
-          format: "TEXT",
-          text: input.headerContent,
-          ...(headerSamples.length > 0 ? { example: { header_text: headerSamples } } : {}),
-        });
-      }
-      const bodySamples = sampleValuesFor(validated.bodyText);
-      components.push({
-        type: "BODY",
-        text: validated.bodyText,
-        ...(bodySamples.length > 0 ? { example: { body_text: [bodySamples] } } : {}),
-      });
-      if (validated.footerText) components.push({ type: "FOOTER", text: validated.footerText });
-      if (input.buttons?.length) {
-        components.push({
-          type: "BUTTONS",
-          buttons: input.buttons.map((button) =>
-            button.type === "URL"
-              ? { type: "URL", text: button.text, url: button.url }
-              : { type: "QUICK_REPLY", text: button.text },
-          ),
-        });
-      }
+      const components = buildTemplateComponents(input, validated.bodyText, validated.footerText);
       const created = await this.meta.createTemplate(connection.wabaId, token, {
         name: validated.name,
         language: validated.language,
@@ -129,6 +97,47 @@ export class TemplatesService {
           metaTemplateId: created.id,
           rejectionReason: null,
           createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      );
+      return ok(saved);
+    } catch (error) {
+      return err(toAppError(error));
+    }
+  }
+
+  async update(ctx: RequestContext, id: string, input: TemplateWriteInput): Promise<Result<TemplateRecord>> {
+    try {
+      const auth = this.require(ctx, "templates:manage");
+      const existing = await this.templates.get({ tenantId: auth.tenantId }, id);
+      if (!existing) throw AppError.notFound("Template not found");
+      if (!existing.metaTemplateId) {
+        throw AppError.validation("This template has no Meta template id, so it cannot be edited through the Graph API.");
+      }
+      const validated = validateTemplateWrite({
+        ...input,
+        name: existing.name,
+        language: existing.language,
+      });
+      const connection = await this.requireConnection(auth.tenantId);
+      const token = await this.crypto.decrypt(connection.encryptedAccessToken);
+      const components = buildTemplateComponents(input, validated.bodyText, validated.footerText);
+      await this.meta.editTemplate(existing.metaTemplateId, token, {
+        category: validated.category,
+        components,
+      });
+      const saved = await this.templates.updateContent(
+        { tenantId: auth.tenantId },
+        {
+          ...existing,
+          category: validated.category,
+          headerType: input.headerType ?? existing.headerType,
+          headerContent: input.headerContent ?? null,
+          bodyText: validated.bodyText,
+          footerText: validated.footerText,
+          buttonsJson: input.buttons ? JSON.stringify(input.buttons) : existing.buttonsJson,
+          status: "PENDING",
+          rejectionReason: null,
           updatedAt: new Date().toISOString(),
         },
       );
@@ -197,6 +206,47 @@ export class TemplatesService {
     if (!connection) throw AppError.notFound("WhatsApp is not connected.");
     return connection;
   }
+}
+
+function buildTemplateComponents(
+  input: TemplateWriteInput,
+  bodyText: string,
+  footerText: string | null,
+): unknown[] {
+  const components: unknown[] = [];
+  if (input.headerType === "image" && input.headerContent) {
+    components.push({
+      type: "HEADER",
+      format: "IMAGE",
+      example: { header_handle: [input.headerContent] },
+    });
+  } else if (input.headerContent) {
+    const headerSamples = sampleValuesFor(input.headerContent);
+    components.push({
+      type: "HEADER",
+      format: "TEXT",
+      text: input.headerContent,
+      ...(headerSamples.length > 0 ? { example: { header_text: headerSamples } } : {}),
+    });
+  }
+  const bodySamples = sampleValuesFor(bodyText);
+  components.push({
+    type: "BODY",
+    text: bodyText,
+    ...(bodySamples.length > 0 ? { example: { body_text: [bodySamples] } } : {}),
+  });
+  if (footerText) components.push({ type: "FOOTER", text: footerText });
+  if (input.buttons?.length) {
+    components.push({
+      type: "BUTTONS",
+      buttons: input.buttons.map((button) =>
+        button.type === "URL"
+          ? { type: "URL", text: button.text, url: button.url }
+          : { type: "QUICK_REPLY", text: button.text },
+      ),
+    });
+  }
+  return components;
 }
 
 function extractBody(components: unknown[] | undefined): string {

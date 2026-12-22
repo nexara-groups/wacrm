@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconPlus, IconTrash } from "@/shared/ui/animated-icons";
+import { COUNTRY_CODES, combineCountryCodeAndPhone, splitE164 } from "../domain/phone";
 
 interface Tag { id: string; name: string; color: string }
 interface Contact {
@@ -14,12 +16,33 @@ interface Contact {
   name: string | null;
   email: string | null;
   company: string | null;
+  optedOut: boolean;
   tags: Tag[];
 }
 interface Detail extends Contact {
   notes: Array<{ id: string; noteText: string; createdAt: string }>;
   customValues: Record<string, string>;
 }
+
+interface ContactForm {
+  countryCode: string;
+  customCode: string;
+  phone: string;
+  name: string;
+  email: string;
+  optedOut: boolean;
+  tags: string[];
+}
+
+const EMPTY_FORM: ContactForm = {
+  countryCode: "+91",
+  customCode: "",
+  phone: "",
+  name: "",
+  email: "",
+  optedOut: false,
+  tags: [],
+};
 
 export function ContactsScreen() {
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -32,7 +55,11 @@ export function ContactsScreen() {
   const [note, setNote] = useState("");
   const [csv, setCsv] = useState("");
   const [summary, setSummary] = useState<string | null>(null);
-  const [form, setForm] = useState({ phone: "", name: "", email: "", company: "" });
+  const [editor, setEditor] = useState<"create" | Contact | null>(null);
+  const [form, setForm] = useState<ContactForm>(EMPTY_FORM);
+  const [tagDraft, setTagDraft] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   async function load() {
     const params = new URLSearchParams();
@@ -65,16 +92,98 @@ export function ContactsScreen() {
     if (dealRes.ok) setDeals(await dealRes.json());
   }
 
-  async function createContact(event: FormEvent) {
-    event.preventDefault();
-    await fetch("/api/contacts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    setForm({ phone: "", name: "", email: "", company: "" });
-    await load();
+  function openCreate() {
+    setEditor("create");
+    setForm(EMPTY_FORM);
+    setTagDraft("");
+    setFormError(null);
   }
+
+  function openEdit(contact: Contact) {
+    const split = splitE164(contact.phone);
+    const known = COUNTRY_CODES.some((item) => item.code === split.countryCode);
+    setEditor(contact);
+    setForm({
+      countryCode: known ? split.countryCode : "custom",
+      customCode: known ? "" : split.countryCode,
+      phone: split.local,
+      name: contact.name ?? "",
+      email: contact.email ?? "",
+      optedOut: contact.optedOut,
+      tags: contact.tags.map((tag) => tag.name),
+    });
+    setTagDraft("");
+    setFormError(null);
+  }
+
+  function addTag(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setForm((current) =>
+      current.tags.some((tag) => tag.toLowerCase() === trimmed.toLowerCase())
+        ? current
+        : { ...current, tags: [...current.tags, trimmed] },
+    );
+    setTagDraft("");
+  }
+
+  async function saveContact(event: FormEvent) {
+    event.preventDefault();
+    setFormError(null);
+    const name = form.name.trim();
+    if (!name) {
+      setFormError("Contact name is required.");
+      return;
+    }
+    const countryCode = form.countryCode === "custom" ? form.customCode : form.countryCode;
+    try {
+      combineCountryCodeAndPhone(countryCode, form.phone);
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : "Enter a valid phone number.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const editing = editor && editor !== "create" ? editor : null;
+      const response = await fetch(editing ? `/api/contacts/${editing.id}` : "/api/contacts", {
+        method: editing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          countryCode,
+          phone: form.phone,
+          email: form.email.trim() || null,
+          optedOut: form.optedOut,
+          tags: form.tags,
+        }),
+      });
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? "Could not save the contact.");
+      }
+      const saved = (await response.json()) as Contact;
+      setContacts((current) => {
+        const next = current.filter((item) => item.id !== saved.id);
+        return [saved, ...next];
+      });
+      setEditor(null);
+      await load();
+      if (detail?.id === saved.id) await openDetail(saved.id);
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : "Could not save the contact.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const preview = useMemo(() => {
+    const countryCode = form.countryCode === "custom" ? form.customCode : form.countryCode;
+    try {
+      return combineCountryCodeAndPhone(countryCode, form.phone);
+    } catch {
+      return "Enter a country code and local number";
+    }
+  }, [form.countryCode, form.customCode, form.phone]);
 
   const allSelected = useMemo(
     () => contacts.length > 0 && selected.length === contacts.length,
@@ -91,6 +200,9 @@ export function ContactsScreen() {
           <Button variant="outline" onClick={() => { window.location.href = "/api/contacts/export"; }}>
             Export CSV
           </Button>
+          <Button className="nx-icon-host" onClick={openCreate}>
+            <IconPlus /> Create contact
+          </Button>
         </div>
       </div>
 
@@ -105,14 +217,6 @@ export function ContactsScreen() {
           </button>
         ))}
       </div>
-
-      <form className="grid gap-2 md:grid-cols-5" onSubmit={createContact}>
-        <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
-        <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <Input placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        <Input placeholder="Company" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} />
-        <Button type="submit" className="nx-icon-host"><IconPlus /> Add contact</Button>
-      </form>
 
       {selected.length > 0 ? (
         <div className="flex gap-2">
@@ -150,7 +254,7 @@ export function ContactsScreen() {
       ) : null}
 
       <div className="nx-card nx-table-wrap">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-muted/50 text-left">
             <tr>
               <th className="p-3">
@@ -163,6 +267,7 @@ export function ContactsScreen() {
               <th className="p-3">Name</th>
               <th className="p-3">Phone</th>
               <th className="p-3">Tags</th>
+              <th className="p-3">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -185,7 +290,17 @@ export function ContactsScreen() {
                   </button>
                 </td>
                 <td className="p-3 font-mono">{contact.phone}</td>
-                <td className="p-3">{contact.tags.map((tag) => tag.name).join(", ") || "—"}</td>
+                <td className="p-3">
+                  <div className="flex flex-wrap gap-1">
+                    {contact.tags.length === 0 ? <span className="text-muted-foreground">—</span> : null}
+                    {contact.tags.map((tag) => (
+                      <Badge key={tag.id} variant="outline">{tag.name}</Badge>
+                    ))}
+                  </div>
+                </td>
+                <td className="p-3">
+                  <Button variant="outline" size="sm" onClick={() => openEdit(contact)}>Edit</Button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -217,6 +332,113 @@ export function ContactsScreen() {
         </CardContent>
       </Card>
 
+      {editor ? (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <form
+            className="grid w-full max-w-lg gap-3 rounded-xl border bg-[var(--m-scene)] p-5 shadow-[var(--m-raised-shadow)]"
+            onSubmit={saveContact}
+          >
+            <h2 className="text-lg font-semibold">{editor === "create" ? "Create contact" : "Edit contact"}</h2>
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-name">Name</Label>
+              <Input id="contact-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div className="grid gap-2 md:grid-cols-[160px_1fr]">
+              <div className="space-y-1.5">
+                <Label htmlFor="contact-cc">Country code</Label>
+                <select
+                  id="contact-cc"
+                  className="h-8 w-full rounded-lg border px-2 text-sm"
+                  value={form.countryCode}
+                  onChange={(e) => setForm({ ...form, countryCode: e.target.value })}
+                >
+                  {COUNTRY_CODES.map((item) => (
+                    <option key={item.code} value={item.code}>{item.label}</option>
+                  ))}
+                  <option value="custom">Custom</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="contact-phone">Phone number</Label>
+                <Input
+                  id="contact-phone"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+            {form.countryCode === "custom" ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="contact-custom-cc">Custom country code</Label>
+                <Input
+                  id="contact-custom-cc"
+                  placeholder="+91"
+                  value={form.customCode}
+                  onChange={(e) => setForm({ ...form, customCode: e.target.value })}
+                />
+              </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground">E.164 preview: <span className="font-mono">{preview}</span></p>
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-email">Email</Label>
+              <Input id="contact-email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.optedOut}
+                onChange={(e) => setForm({ ...form, optedOut: e.target.checked })}
+              />
+              Opted out of broadcasts
+            </label>
+            <div className="space-y-1.5">
+              <Label htmlFor="contact-tags">Tags</Label>
+              <div className="flex flex-wrap gap-1">
+                {form.tags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => setForm({ ...form, tags: form.tags.filter((item) => item !== tag) })}
+                  >
+                    <Badge>{tag} ×</Badge>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {tags
+                  .filter((tag) => !form.tags.some((item) => item.toLowerCase() === tag.name.toLowerCase()))
+                  .map((tag) => (
+                    <button key={tag.id} type="button" onClick={() => addTag(tag.name)}>
+                      <Badge variant="outline">{tag.name}</Badge>
+                    </button>
+                  ))}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  id="contact-tags"
+                  placeholder="Type a tag and press Enter"
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTag(tagDraft);
+                    }
+                  }}
+                />
+                <Button type="button" variant="outline" onClick={() => addTag(tagDraft)}>Add</Button>
+              </div>
+            </div>
+            {formError ? <p className="text-sm text-[var(--nx-error)]">{formError}</p> : null}
+            <div className="flex gap-2">
+              <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save contact"}</Button>
+              <Button type="button" variant="outline" onClick={() => setEditor(null)} disabled={saving}>Cancel</Button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
       {detail ? (
         <div className="nx-drawer fixed inset-y-0 right-0 z-20 w-full max-w-md overflow-auto p-5">
           <div className="mb-4 flex items-center justify-between">
@@ -226,7 +448,10 @@ export function ContactsScreen() {
           <p className="font-mono text-sm">{detail.phone}</p>
           <p className="text-sm text-muted-foreground">{detail.email}</p>
           <h3 className="mt-4 font-medium">Tags</h3>
-          <p className="text-sm">{detail.tags.map((tag) => tag.name).join(", ") || "None"}</p>
+          <div className="flex flex-wrap gap-1">
+            {detail.tags.map((tag) => <Badge key={tag.id} variant="outline">{tag.name}</Badge>)}
+            {detail.tags.length === 0 ? <p className="text-sm">None</p> : null}
+          </div>
           <h3 className="mt-4 font-medium">Notes</h3>
           <ul className="space-y-1 text-sm">
             {detail.notes.map((item) => (

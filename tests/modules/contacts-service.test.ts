@@ -36,4 +36,40 @@ describe("ContactsService", () => {
       expect(imported.value.updated).toBe(1);
     }
   });
+
+  it("requires a name, stores +91 local numbers, and syncs tags on create and edit", async () => {
+    const { provider } = await createMigratedTestDb();
+    await provider.query(`insert into tenants (id, name, slug) values ($1, $2, $3) /* no-tenant */`, ["tenant_1", "A", "a"]);
+    const service = new ContactsService(new SqlContactsRepository(provider), new PermissionService());
+
+    const missingName = await service.create(ctx(), { phone: "9640141074", countryCode: "+91", name: "  " });
+    expect(missingName.ok).toBe(false);
+
+    const created = await service.create(ctx(), {
+      phone: "9640141074",
+      countryCode: "+91",
+      name: "Priya",
+      tags: ["VIP", "Wholesale"],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.phone).toBe("+919640141074");
+    expect(created.value.name).toBe("Priya");
+    expect(created.value.tags.map((tag) => tag.name).sort()).toEqual(["VIP", "Wholesale"]);
+
+    const updated = await service.update(ctx(), created.value.id, {
+      phone: "9640141074",
+      countryCode: "+91",
+      name: "Priya Shah",
+      email: "priya@example.com",
+      optedOut: true,
+      tags: ["VIP", "Retail"],
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.value.name).toBe("Priya Shah");
+    expect(updated.value.optedOut).toBe(true);
+    expect(updated.value.tags.map((tag) => tag.name).sort()).toEqual(["Retail", "VIP"]);
+  });
 });
+

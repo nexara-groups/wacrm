@@ -8,6 +8,7 @@ import { SqlTemplatesRepository } from "../../src/modules/templates/infrastructu
 import { TemplatesService } from "../../src/modules/templates/application/templates-service";
 import { WebhookIngestionService } from "../../src/modules/inbox/application/webhook-ingestion-service";
 import { WhatsAppDispatchService } from "../../src/modules/inbox/application/whatsapp-dispatch-service";
+import { InboxService } from "../../src/modules/inbox/application/inbox-service";
 import { DealsService } from "../../src/modules/deals/application/deals-service";
 import { SqlDealsRepository } from "../../src/modules/deals/infrastructure/sql-deals-repository";
 import { createMigratedTestDb } from "../helpers/test-db";
@@ -62,7 +63,7 @@ describe("Inbox ingestion, 24h window, tenant isolation, deals", () => {
     const templates = new TemplatesService(
       new SqlTemplatesRepository(provider),
       connections,
-      { listTemplates: vi.fn(), createTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() } as unknown as MetaTemplateClient,
+      { listTemplates: vi.fn(), createTemplate: vi.fn(), editTemplate: vi.fn(), deleteTemplate: vi.fn(), uploadImageHeader: vi.fn() } as unknown as MetaTemplateClient,
       new PermissionService(),
       { decrypt: async (value) => value.replace("enc:", "") },
     );
@@ -141,6 +142,36 @@ describe("Inbox ingestion, 24h window, tenant isolation, deals", () => {
     const result = await dispatch.sendText(owner(), conversation.id, "Hi");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe("VALIDATION");
+  });
+
+  it("opens an existing conversation or creates one for a selected contact", async () => {
+    const { provider } = await createMigratedTestDb();
+    await provider.query(`insert into tenants (id, name, slug) values ($1, $2, $3) /* no-tenant */`, ["tenant_1", "A", "a"]);
+    const contacts = new SqlContactsRepository(provider);
+    const contact = await contacts.create({ tenantId: "tenant_1" }, { id: "ct1", phone: "+919640141074", name: "Priya" });
+    const inboxRepo = new SqlInboxRepository(provider);
+    const dispatch = new WhatsAppDispatchService(
+      inboxRepo,
+      new SqlWabaConnectionRepository(provider),
+      fakeMessaging(),
+      new PermissionService(),
+      { decrypt: async (value) => value },
+      new MemoryStorageProvider(),
+    );
+    const inbox = new InboxService(inboxRepo, new PermissionService(), dispatch, contacts);
+
+    const created = await inbox.openForContact(owner(), contact.id);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.contactId).toBe(contact.id);
+
+    const again = await inbox.openForContact(owner(), contact.id);
+    expect(again.ok).toBe(true);
+    if (again.ok) expect(again.value.id).toBe(created.value.id);
+
+    const listed = await inbox.list(owner(), "all");
+    expect(listed.ok).toBe(true);
+    if (listed.ok) expect(listed.value).toHaveLength(1);
   });
 
   it("seeds a default pipeline and isolates deals by tenant", async () => {

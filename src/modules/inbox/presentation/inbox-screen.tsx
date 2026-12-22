@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { IconSend } from "@/shared/ui/animated-icons";
+import { Badge } from "@/components/ui/badge";
+import { IconPlus, IconSend } from "@/shared/ui/animated-icons";
 
 interface Conversation {
   id: string;
@@ -26,6 +27,12 @@ interface Message {
   createdAt: string;
 }
 interface QuickReply { id: string; title: string; body: string }
+interface ContactOption {
+  id: string;
+  name: string | null;
+  phone: string;
+  tags: Array<{ id: string; name: string }>;
+}
 
 const FILTERS = ["all", "unassigned", "mine", "open", "pending", "closed"] as const;
 
@@ -46,6 +53,12 @@ export function InboxScreen() {
   const [notes, setNotes] = useState<Array<{ noteText: string }>>([]);
   const [deals, setDeals] = useState<Array<{ title: string }>>([]);
   const [since, setSince] = useState(new Date(0).toISOString());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [contactQuery, setContactQuery] = useState("");
+  const [contacts, setContacts] = useState<ContactOption[]>([]);
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const [pickerError, setPickerError] = useState<string | null>(null);
+  const composerRef = useRef<HTMLInputElement>(null);
 
   const active = conversations.find((item) => item.id === activeId) ?? null;
   const countdown = useMemo(() => {
@@ -57,6 +70,17 @@ export function InboxScreen() {
     return `${hours}h ${minutes}m left in window`;
   }, [active]);
 
+  const visibleContacts = useMemo(() => {
+    const query = contactQuery.trim().toLowerCase();
+    if (!query) return contacts;
+    return contacts.filter((contact) =>
+      [contact.name ?? "", contact.phone, ...contact.tags.map((tag) => tag.name)]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+    );
+  }, [contacts, contactQuery]);
+
   async function loadList() {
     const response = await fetch(`/api/inbox/conversations?filter=${filter}`);
     if (response.ok) setConversations(await response.json());
@@ -64,6 +88,7 @@ export function InboxScreen() {
 
   async function openThread(id: string) {
     setActiveId(id);
+    setComposerError(null);
     const response = await fetch(`/api/inbox/conversations/${id}`);
     if (!response.ok) return;
     const data = (await response.json()) as { messages: Message[]; windowOpen: boolean; conversation: Conversation };
@@ -106,21 +131,69 @@ export function InboxScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [since, activeId, filter]);
 
-  async function send(event: FormEvent) {
-    event.preventDefault();
-    if (!activeId) return;
-    await fetch(`/api/inbox/conversations/${activeId}/messages`, {
+  async function openPicker() {
+    setPickerOpen(true);
+    setPickerError(null);
+    setContactQuery("");
+    const response = await fetch("/api/contacts");
+    if (!response.ok) {
+      setPickerError("Could not load contacts.");
+      return;
+    }
+    setContacts(await response.json());
+  }
+
+  async function startConversation(contactId: string) {
+    setPickerError(null);
+    const response = await fetch("/api/inbox/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ contactId }),
     });
-    setText("");
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      setPickerError(data.error ?? "Could not open a conversation for this contact.");
+      return;
+    }
+    const conversation = (await response.json()) as Conversation;
+    setPickerOpen(false);
+    await loadList();
+    await openThread(conversation.id);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  async function sendPayload(body: BodyInit, headers?: HeadersInit) {
+    if (!activeId) return false;
+    setComposerError(null);
+    const response = await fetch(`/api/inbox/conversations/${activeId}/messages`, {
+      method: "POST",
+      headers,
+      body,
+    });
+    if (!response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      setComposerError(data.error ?? "Could not send the message.");
+      return false;
+    }
     await openThread(activeId);
+    return true;
+  }
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    if (!activeId || !text.trim()) return;
+    const sent = await sendPayload(JSON.stringify({ text }), { "Content-Type": "application/json" });
+    if (sent) setText("");
   }
 
   return (
     <div className="grid h-[calc(100vh-9rem)] min-h-[520px] grid-cols-1 gap-3 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)_minmax(0,260px)]">
       <aside className="nx-card overflow-auto rounded-[var(--m-radius)]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--hairline)] p-2">
+          <Button size="sm" className="nx-icon-host" onClick={() => void openPicker()}>
+            <IconPlus /> New Message
+          </Button>
+        </div>
         <div className="flex gap-1 overflow-x-auto border-b border-[var(--hairline)] p-2">
           {FILTERS.map((item) => (
             <button
@@ -189,25 +262,39 @@ export function InboxScreen() {
                 ))}
             </div>
           ) : null}
+          {composerError ? (
+            <p className="rounded-lg border border-[var(--nx-error)]/30 bg-[var(--nx-error)]/8 p-2 text-sm text-[var(--nx-error)]">{composerError}</p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
-            <Input className="min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a message or / for quick replies" disabled={!windowOpen} />
+            <Input
+              ref={composerRef}
+              className="min-w-0 flex-1"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Type a message or / for quick replies"
+              disabled={!active}
+            />
             <Button type="button" variant="outline" onClick={async () => {
               const res = await fetch("/api/ai/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: text || messages.at(-1)?.contentText || "Draft a reply" }) });
-              const data = (await res.json()) as { text?: string };
+              const data = (await res.json()) as { text?: string; error?: string };
+              if (!res.ok) {
+                setComposerError(data.error ?? "Could not draft a reply.");
+                return;
+              }
               if (data.text) setText(data.text);
             }}>Draft with AI</Button>
-            <Button type="submit" className="nx-icon-host" disabled={!windowOpen}><IconSend /> Send</Button>
+            <Button type="submit" className="nx-icon-host" disabled={!active}><IconSend /> Send</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             <select
               className="h-11 rounded-lg border border-[var(--hairline)] bg-transparent px-2 text-sm"
               onChange={(e) => {
                 if (!activeId || !e.target.value) return;
-                void fetch(`/api/inbox/conversations/${activeId}/messages`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ type: "template", templateName: e.target.value, language: "en_US" }),
-                }).then(() => openThread(activeId));
+                const templateName = e.target.value;
+                e.target.value = "";
+                void sendPayload(JSON.stringify({ type: "template", templateName, language: "en_US" }), {
+                  "Content-Type": "application/json",
+                });
               }}
             >
               <option value="">Send template</option>
@@ -222,7 +309,7 @@ export function InboxScreen() {
                 if (!file || !activeId) return;
                 const form = new FormData();
                 form.set("file", file);
-                void fetch(`/api/inbox/conversations/${activeId}/messages`, { method: "POST", body: form }).then(() => openThread(activeId));
+                void sendPayload(form);
               }}
             />
           </div>
@@ -236,6 +323,39 @@ export function InboxScreen() {
         <h3 className="mt-3 font-medium">Deals</h3>
         {deals.map((deal, index) => <p key={index}>{deal.title}</p>)}
       </aside>
+      {pickerOpen ? (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-xl border bg-[var(--m-scene)] p-5 shadow-[var(--m-raised-shadow)]">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">New message</h2>
+              <Button variant="ghost" onClick={() => setPickerOpen(false)}>Close</Button>
+            </div>
+            <Input
+              placeholder="Search name, phone, or tag"
+              value={contactQuery}
+              onChange={(e) => setContactQuery(e.target.value)}
+            />
+            {pickerError ? <p className="mt-2 text-sm text-[var(--nx-error)]">{pickerError}</p> : null}
+            <div className="mt-3 max-h-80 overflow-auto">
+              {visibleContacts.length === 0 ? <p className="text-sm text-muted-foreground">No contacts match.</p> : null}
+              {visibleContacts.map((contact) => (
+                <button
+                  key={contact.id}
+                  type="button"
+                  className="flex w-full flex-col gap-1 border-b border-[var(--hairline)] px-2 py-3 text-left hover:bg-[var(--fill-subtle)]"
+                  onClick={() => void startConversation(contact.id)}
+                >
+                  <span className="font-medium">{contact.name || contact.phone}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{contact.phone}</span>
+                  <span className="flex flex-wrap gap-1">
+                    {contact.tags.map((tag) => <Badge key={tag.id} variant="outline">{tag.name}</Badge>)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

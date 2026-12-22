@@ -120,6 +120,64 @@ export class SqlTemplatesRepository implements TemplatesRepository {
     return saved;
   }
 
+  async updateContent(tenant: TenantContext, record: TemplateRecord): Promise<TemplateRecord> {
+    try {
+      await this.db.query(
+        `update message_templates set
+           category = $3,
+           header_type = $4,
+           header_content = $5,
+           body_text = $6,
+           footer_text = $7,
+           buttons_json = $8,
+           status = $9,
+           rejection_reason = $10,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         where tenant_id = $1 and id = $2`,
+        [
+          tenant.tenantId,
+          record.id,
+          record.category,
+          record.headerType,
+          record.headerContent,
+          record.bodyText,
+          record.footerText,
+          record.buttonsJson,
+          record.status,
+          record.rejectionReason,
+        ],
+      );
+    } catch (error) {
+      if (!isMissingRejectionColumn(error)) throw error;
+      await this.db.query(
+        `update message_templates set
+           category = $3,
+           header_type = $4,
+           header_content = $5,
+           body_text = $6,
+           footer_text = $7,
+           buttons_json = $8,
+           status = $9,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         where tenant_id = $1 and id = $2`,
+        [
+          tenant.tenantId,
+          record.id,
+          record.category,
+          record.headerType,
+          record.headerContent,
+          record.bodyText,
+          record.footerText,
+          record.buttonsJson,
+          record.status,
+        ],
+      );
+    }
+    const saved = await this.get(tenant, record.id);
+    if (!saved) throw new Error("Template update returned no row");
+    return saved;
+  }
+
   async updateStatusByName(
     tenant: TenantContext,
     name: string,

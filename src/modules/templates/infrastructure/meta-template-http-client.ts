@@ -34,6 +34,10 @@ export class MetaTemplateHttpClient implements MetaTemplateClient {
     return this.postJson<{ id: string; status: string }>(`${BASE}/${wabaId}/message_templates`, accessToken, payload);
   }
 
+  async editTemplate(metaTemplateId: string, accessToken: string, payload: unknown) {
+    return this.postJson<{ success?: boolean; status?: string }>(`${BASE}/${metaTemplateId}`, accessToken, payload);
+  }
+
   async deleteTemplate(wabaId: string, accessToken: string, name: string) {
     const url = new URL(`${BASE}/${wabaId}/message_templates`);
     url.searchParams.set("name", name);

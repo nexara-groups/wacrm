@@ -40,6 +40,7 @@ export interface MetaTemplateClient {
     }>
   >;
   createTemplate(wabaId: string, accessToken: string, payload: unknown): Promise<{ id: string; status: string }>;
+  editTemplate(metaTemplateId: string, accessToken: string, payload: unknown): Promise<{ success?: boolean; status?: string }>;
   deleteTemplate(wabaId: string, accessToken: string, name: string): Promise<void>;
   uploadImageHeader(accessToken: string, bytes: ArrayBuffer, contentType: string, filename: string): Promise<string>;
 }

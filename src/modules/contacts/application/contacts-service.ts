@@ -2,7 +2,7 @@ import { AppError } from "../../../shared/errors";
 import { err, ok, type Result } from "../../../shared/result";
 import { isAuthenticated, type RequestContext } from "../../../core/context";
 import type { PermissionService } from "../../../core/rbac";
-import { normalizeE164, tryNormalizeE164 } from "../domain/phone";
+import { combineCountryCodeAndPhone, tryNormalizeE164 } from "../domain/phone";
 import type { EventBus } from "../../../core/events";
 import type { ContactsRepository } from "../domain/repositories";
 import type {
@@ -44,20 +44,23 @@ export class ContactsService {
   async create(ctx: RequestContext, input: ContactWriteInput): Promise<Result<ContactRecord>> {
     try {
       const auth = this.require(ctx, "contacts:write");
-      const phone = normalizeE164(input.phone);
+      const name = requireContactName(input.name);
+      const phone = combineCountryCodeAndPhone(input.countryCode, input.phone);
       const existing = await this.contacts.findByPhone({ tenantId: auth.tenantId }, phone);
       if (existing) throw AppError.conflict("A contact with this phone already exists in the workspace.");
       const created = await this.contacts.create(
         { tenantId: auth.tenantId },
-        { ...input, id: crypto.randomUUID(), phone },
+        { ...input, id: crypto.randomUUID(), phone, name },
       );
+      await this.syncTags(auth.tenantId, created.id, input.tags);
       await this.events?.publish({
         type: "ContactCreated",
         occurredAt: Date.now(),
         tenantId: auth.tenantId,
         contactId: created.id,
       });
-      return ok(created);
+      const saved = await this.contacts.get({ tenantId: auth.tenantId }, created.id);
+      return ok(saved ?? created);
     } catch (error) {
       return err(toAppError(error));
     }
@@ -66,12 +69,15 @@ export class ContactsService {
   async update(ctx: RequestContext, contactId: string, input: ContactWriteInput): Promise<Result<ContactRecord>> {
     try {
       const auth = this.require(ctx, "contacts:write");
-      const phone = normalizeE164(input.phone);
+      const name = requireContactName(input.name);
+      const phone = combineCountryCodeAndPhone(input.countryCode, input.phone);
       const clash = await this.contacts.findByPhone({ tenantId: auth.tenantId }, phone);
       if (clash && clash.id !== contactId) throw AppError.conflict("Another contact already uses this phone.");
-      const updated = await this.contacts.update({ tenantId: auth.tenantId }, contactId, { ...input, phone });
+      const updated = await this.contacts.update({ tenantId: auth.tenantId }, contactId, { ...input, phone, name });
       if (!updated) throw AppError.notFound("Contact not found");
-      return ok(updated);
+      await this.syncTags(auth.tenantId, contactId, input.tags);
+      const saved = await this.contacts.get({ tenantId: auth.tenantId }, contactId);
+      return ok(saved ?? updated);
     } catch (error) {
       return err(toAppError(error));
     }
@@ -222,7 +228,12 @@ export class ContactsService {
       const errors: string[] = [];
       for (let i = start; i < lines.length; i += 1) {
         const cols = parseCsvLine(lines[i]!);
-        const phone = tryNormalizeE164(cols[0] ?? "");
+        let phone: string | null = null;
+        try {
+          phone = combineCountryCodeAndPhone(undefined, cols[0] ?? "");
+        } catch {
+          phone = tryNormalizeE164(cols[0] ?? "");
+        }
         if (!phone) {
           skipped += 1;
           errors.push(`Row ${i + 1}: invalid phone`);
@@ -242,6 +253,28 @@ export class ContactsService {
     } catch (error) {
       return err(toAppError(error));
     }
+  }
+
+  private async syncTags(tenantId: string, contactId: string, tags?: readonly string[]) {
+    if (!tags) return;
+    const existing = await this.contacts.listTags({ tenantId });
+    const ids: string[] = [];
+    for (const raw of tags) {
+      const name = raw.trim();
+      if (!name) continue;
+      const found = existing.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+      if (found) {
+        ids.push(found.id);
+        continue;
+      }
+      const created = await this.contacts.createTag(
+        { tenantId },
+        { id: crypto.randomUUID(), name, color: "#66A0CC" },
+      );
+      existing.push(created);
+      ids.push(created.id);
+    }
+    await this.contacts.setContactTags({ tenantId }, contactId, ids);
   }
 
   private require(ctx: RequestContext, permission: Parameters<PermissionService["canInTenant"]>[1]) {
@@ -280,4 +313,10 @@ function parseCsvLine(line: string): string[] {
 
 function toAppError(error: unknown): AppError {
   return error instanceof AppError ? error : AppError.database("Contacts operation failed", error);
+}
+
+function requireContactName(name: string | null | undefined): string {
+  const trimmed = name?.trim() ?? "";
+  if (!trimmed) throw AppError.validation("Contact name is required.");
+  return trimmed;
 }

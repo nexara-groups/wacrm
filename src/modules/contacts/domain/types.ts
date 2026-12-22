@@ -6,6 +6,7 @@ export interface ContactRecord {
   readonly email: string | null;
   readonly company: string | null;
   readonly avatarUrl: string | null;
+  readonly optedOut: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly tags: readonly TagRecord[];
@@ -42,9 +43,12 @@ export interface ContactDetail extends ContactRecord {
 
 export interface ContactWriteInput {
   readonly phone: string;
+  readonly countryCode?: string;
   readonly name?: string | null;
   readonly email?: string | null;
   readonly company?: string | null;
+  readonly optedOut?: boolean;
+  readonly tags?: readonly string[];
 }
 
 export interface CsvImportSummary {

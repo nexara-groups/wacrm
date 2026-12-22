@@ -170,7 +170,7 @@ export function createServices(
     storage,
     billing,
   );
-  const inbox = new InboxService(inboxRepo, permissions, dispatch);
+  const inbox = new InboxService(inboxRepo, permissions, dispatch, contactsRepo);
   const deals = new DealsService(dealsRepo, permissions);
   const dashboard = new DashboardService(dashboardRepo, permissions);
   const broadcasts = new BroadcastsService(

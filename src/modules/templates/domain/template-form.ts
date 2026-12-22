@@ -90,7 +90,8 @@ export function validateTemplateWrite(input: {
     throw AppError.validation("Category must be Marketing, Utility, or Authentication.");
   }
   const language = input.language.trim();
-  if (!TEMPLATE_LANGUAGES.some((item) => item.value === language)) {
+  if (!language) throw AppError.validation("Choose a supported WhatsApp template language.");
+  if (!TEMPLATE_LANGUAGES.some((item) => item.value === language) && !/^[a-z]{2}(_[A-Z]{2})?$/.test(language)) {
     throw AppError.validation("Choose a supported WhatsApp template language.");
   }
   const bodyText = input.bodyText.trim();

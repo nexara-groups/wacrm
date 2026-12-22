@@ -11,18 +11,45 @@ import type {
   QuickReplyRecord,
 } from "../domain/types";
 import type { WhatsAppDispatchService } from "./whatsapp-dispatch-service";
+import type { ContactsRepository } from "../../contacts/domain/repositories";
 
 export class InboxService {
   constructor(
     private readonly inbox: InboxRepository,
     private readonly permissions: PermissionService,
     private readonly dispatch: WhatsAppDispatchService,
+    private readonly contacts?: ContactsRepository,
   ) {}
 
   async list(ctx: RequestContext, filter: ConversationFilter = "all"): Promise<Result<ConversationRecord[]>> {
     try {
       const auth = this.require(ctx, "inbox:read");
       return ok(await this.inbox.listConversations({ tenantId: auth.tenantId }, filter, auth.userId));
+    } catch (error) {
+      return err(toAppError(error));
+    }
+  }
+
+  async openForContact(ctx: RequestContext, contactId: string): Promise<Result<ConversationRecord>> {
+    try {
+      const auth = this.require(ctx, "inbox:reply");
+      if (!contactId.trim()) throw AppError.validation("Contact id is required.");
+      if (this.contacts) {
+        const contact = await this.contacts.get({ tenantId: auth.tenantId }, contactId);
+        if (!contact) throw AppError.notFound("Contact not found");
+      }
+      const existing = await this.inbox.findConversationByContact({ tenantId: auth.tenantId }, contactId);
+      if (existing) return ok(existing);
+      const created = await this.inbox.upsertConversation(
+        { tenantId: auth.tenantId },
+        {
+          id: crypto.randomUUID(),
+          contactId,
+          lastMessageText: null,
+          lastMessageAt: new Date().toISOString(),
+        },
+      );
+      return ok(created);
     } catch (error) {
       return err(toAppError(error));
     }
