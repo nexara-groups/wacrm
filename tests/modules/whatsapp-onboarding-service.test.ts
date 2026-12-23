@@ -135,7 +135,7 @@ describe("WhatsappOnboardingService", () => {
     const { service, meta } = await createService();
     meta.getPhoneInfo = vi.fn(async () => ({
       id: "pn_1",
-      displayPhoneNumber: "+919257535757",
+      displayPhoneNumber: "+15551212",
       verifiedName: "Nexara",
       isOnBizApp: true,
       platformType: "CLOUD_API",

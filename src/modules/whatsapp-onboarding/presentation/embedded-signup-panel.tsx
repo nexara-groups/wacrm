@@ -148,8 +148,7 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">Existing WhatsApp Business App (Coexistence)</p>
           <p className="text-sm text-muted-foreground">
-            Connect a number already used in the WhatsApp Business App, such as +91 92575 35757. Meta keeps the app usable
-            and this flow skips Cloud API PIN registration.
+            Connect a number already used in the WhatsApp Business App. Meta keeps the app usable and this flow skips Cloud API PIN registration.
           </p>
           <Button onClick={() => launch("business_app")} disabled={!sdkReady || !configId || pending}>
             {pending && mode === "business_app" ? "Connecting…" : "Connect WhatsApp Business App"}
