@@ -28,13 +28,24 @@ export class MetaGraphHttpClient implements MetaGraphClient {
   async listPhoneNumbers(wabaId: string, accessToken: string): Promise<readonly MetaPhoneInfo[]> {
     const data = await this.getJson<{
       data?: Array<{ id?: string; display_phone_number?: string; verified_name?: string }>;
-    }>(`${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name`, accessToken);
+    }>(
+      `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`,
+      accessToken,
+    );
     return (data.data ?? [])
-      .filter((phone): phone is { id: string; display_phone_number?: string; verified_name?: string } => Boolean(phone.id))
+      .filter((phone): phone is {
+        id: string;
+        display_phone_number?: string;
+        verified_name?: string;
+        is_on_biz_app?: boolean;
+        platform_type?: string;
+      } => Boolean(phone.id))
       .map((phone) => ({
         id: phone.id,
         displayPhoneNumber: phone.display_phone_number ?? "",
         verifiedName: phone.verified_name,
+        isOnBizApp: phone.is_on_biz_app,
+        platformType: phone.platform_type,
       }));
   }
 
@@ -53,11 +64,18 @@ export class MetaGraphHttpClient implements MetaGraphClient {
       id?: string;
       display_phone_number?: string;
       verified_name?: string;
-    }>(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name`, accessToken);
+      is_on_biz_app?: boolean;
+      platform_type?: string;
+    }>(
+      `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,is_on_biz_app,platform_type`,
+      accessToken,
+    );
     return {
       id: data.id ?? phoneNumberId,
       displayPhoneNumber: data.display_phone_number ?? "",
       verifiedName: data.verified_name,
+      isOnBizApp: data.is_on_biz_app,
+      platformType: data.platform_type,
     };
   }
 

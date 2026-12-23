@@ -11,6 +11,8 @@ export async function POST(request: Request) {
     phone_number_id?: string;
     business_id?: string;
     pin?: string;
+    finish_event?: string;
+    event?: string;
   };
   const result = await services.whatsappOnboarding.completeEmbeddedSignup(ctx, {
     code: body.code ?? "",
@@ -18,6 +20,7 @@ export async function POST(request: Request) {
     phoneNumberId: body.phone_number_id ?? "",
     businessId: body.business_id,
     pin: body.pin,
+    finishEvent: body.finish_event ?? body.event,
   });
   return jsonResult(result);
 }

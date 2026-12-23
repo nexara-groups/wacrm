@@ -7,6 +7,7 @@ import type { StorageProvider } from "../../../core/storage";
 import type { MetaGraphClient } from "../domain/meta-graph-client";
 import { validateBusinessProfile, validateProfilePhoto } from "../domain/profile-validation";
 import { resolveRegistrationPin } from "../domain/registration-pin";
+import { shouldSkipPhoneRegistration } from "../domain/embedded-signup-launch";
 import type {
   WabaConnectionRepository,
   WhatsAppBusinessProfileRepository,
@@ -29,6 +30,7 @@ export interface EmbeddedSignupInput {
   readonly phoneNumberId?: string;
   readonly businessId?: string;
   readonly pin?: string;
+  readonly finishEvent?: string;
 }
 
 export interface ManualConnectInput {
@@ -81,6 +83,7 @@ export class WhatsappOnboardingService {
           businessId: input.businessId,
           pin: input.pin,
           method: "embedded_signup",
+          finishEvent: input.finishEvent,
         }),
       );
     } catch (error) {
@@ -257,11 +260,14 @@ export class WhatsappOnboardingService {
       businessId?: string;
       pin?: string;
       method: OnboardingMethod;
+      finishEvent?: string;
     },
   ): Promise<ConnectionStatusView> {
-    await this.meta.registerPhone(input.phoneNumberId, input.accessToken, resolveRegistrationPin(input.pin));
-    await this.meta.subscribeWaba(input.wabaId, input.accessToken);
     const phone = await this.meta.getPhoneInfo(input.phoneNumberId, input.accessToken);
+    if (!shouldSkipPhoneRegistration({ finishEvent: input.finishEvent, isOnBizApp: phone.isOnBizApp })) {
+      await this.meta.registerPhone(input.phoneNumberId, input.accessToken, resolveRegistrationPin(input.pin));
+    }
+    await this.meta.subscribeWaba(input.wabaId, input.accessToken);
     const encrypted = await this.crypto.encrypt(input.accessToken);
     const expiresAt =
       input.expiresIn && input.expiresIn > 0

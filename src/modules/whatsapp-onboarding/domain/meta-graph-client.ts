@@ -7,6 +7,8 @@ export interface MetaPhoneInfo {
   readonly id: string;
   readonly displayPhoneNumber: string;
   readonly verifiedName?: string;
+  readonly isOnBizApp?: boolean;
+  readonly platformType?: string;
 }
 
 export interface MetaBusinessProfile {

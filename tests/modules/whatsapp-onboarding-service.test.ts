@@ -118,6 +118,38 @@ describe("WhatsappOnboardingService", () => {
     expect(meta.registerPhone).not.toHaveBeenCalled();
   });
 
+  it("skips Cloud API PIN registration for WhatsApp Business App coexistence", async () => {
+    const { service, meta } = await createService();
+    const result = await service.completeEmbeddedSignup(ownerContext(), {
+      code: "auth-code",
+      wabaId: "waba_1",
+      phoneNumberId: "pn_1",
+      finishEvent: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
+    });
+    expect(result.ok).toBe(true);
+    expect(meta.registerPhone).not.toHaveBeenCalled();
+    expect(meta.subscribeWaba).toHaveBeenCalledWith("waba_1", "meta-token");
+  });
+
+  it("skips registration when Meta reports the number is already on the WhatsApp Business app", async () => {
+    const { service, meta } = await createService();
+    meta.getPhoneInfo = vi.fn(async () => ({
+      id: "pn_1",
+      displayPhoneNumber: "+919257535757",
+      verifiedName: "Nexara",
+      isOnBizApp: true,
+      platformType: "CLOUD_API",
+    }));
+    const result = await service.completeEmbeddedSignup(ownerContext(), {
+      code: "auth-code",
+      wabaId: "waba_1",
+      phoneNumberId: "pn_1",
+      finishEvent: "FINISH",
+    });
+    expect(result.ok).toBe(true);
+    expect(meta.registerPhone).not.toHaveBeenCalled();
+  });
+
   it("looks up the phone number when Embedded Signup only returns a WABA", async () => {
     const { service, meta } = await createService();
     const result = await service.completeEmbeddedSignup(ownerContext(), {
