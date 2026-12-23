@@ -1,32 +1,19 @@
-interface Env {
-  CRON_SECRET: string;
-  VERCEL_BROADCAST_CRON_URL: string;
-}
-
-async function triggerBroadcastQueue(env: Env): Promise<void> {
-  try {
-    const response = await fetch(env.VERCEL_BROADCAST_CRON_URL, {
-      headers: {
-        Authorization: `Bearer ${env.CRON_SECRET}`,
-      },
-    });
-
-    if (!response.ok) {
-      console.error(
-        `[broadcast-cron] Vercel queue endpoint returned ${response.status}`,
-      );
-    }
-  } catch (error) {
-    console.error('[broadcast-cron] Could not call the Vercel queue endpoint', error);
-  }
-}
-
-export default {
-  async scheduled(_controller, env, ctx): Promise<void> {
-    ctx.waitUntil(triggerBroadcastQueue(env));
+/**
+ * Deprecated. Broadcast cron now runs on the main `wacrm` Worker via
+ * `cloudflare-worker.ts` `scheduled()` and the `wacrm-jobs` queue consumer.
+ * Do not deploy this Worker against a Vercel URL.
+ */
+const worker = {
+  async scheduled(): Promise<void> {
+    console.info("[broadcast-cron] No-op. The main wacrm Worker runs /api/cron/broadcasts.");
   },
 
   async fetch(): Promise<Response> {
-    return new Response('Broadcast cron worker is healthy.');
+    return new Response(
+      "Deprecated. Broadcast cron runs on the main wacrm Worker. Do not deploy this Worker.",
+      { status: 410 },
+    );
   },
-} satisfies ExportedHandler<Env>;
+};
+
+export default worker;

@@ -23,5 +23,6 @@ export interface BroadcastsRepository {
   refreshCounts(tenant: TenantContext, broadcastId: string): Promise<void>;
   resetFailedRecipients(tenant: TenantContext, broadcastId: string): Promise<number>;
   dueBroadcasts(nowIso: string): Promise<Array<{ tenantId: string; id: string }>>;
+  claimDueBroadcast(tenant: TenantContext, broadcastId: string): Promise<boolean>;
   resolveAudience(tenant: TenantContext, filter: AudienceFilter): Promise<AudienceContact[]>;
 }

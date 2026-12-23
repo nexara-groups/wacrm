@@ -1,29 +1,16 @@
-# Broadcast cron worker
+# Broadcast cron worker (deprecated)
 
-This small Cloudflare Worker runs once per minute and calls the broadcast
-queue endpoint on the Vercel-hosted application. It has no database, queue,
-or app bindings, so deploying it does not deploy wacrm to Cloudflare.
+The main `wacrm` Cloudflare Worker now runs broadcast cron itself.
 
-## Deploy
+- `wrangler.toml` points `main` at `cloudflare-worker.ts`.
+- Cloudflare cron (`* * * * *`) invokes that Worker's `scheduled()` handler.
+- `scheduled()` calls `/api/cron/broadcasts` inside the same Worker with `CRON_SECRET`.
+- The `wacrm-jobs` queue consumer also drains `broadcast.dispatch` jobs.
 
-1. Set `CRON_SECRET` in the Vercel project's Production environment variables.
-   Use a long random value.
-2. From the repository root, set the same two Worker secrets:
+Do **not** deploy this standalone Worker. It previously called a Vercel URL through `VERCEL_BROADCAST_CRON_URL`, which does not match the Cloudflare production app.
 
-   ```sh
-   npx wrangler secret put CRON_SECRET --config workers/broadcast-cron/wrangler.jsonc
-   npx wrangler secret put VERCEL_BROADCAST_CRON_URL --config workers/broadcast-cron/wrangler.jsonc
-   ```
+Set `CRON_SECRET` on the main `wacrm` Worker:
 
-   The URL value must be the production Vercel URL plus
-   `/api/broadcasts/cron`, for example
-   `https://your-app.vercel.app/api/broadcasts/cron`.
-
-3. Deploy only this Worker:
-
-   ```sh
-   npx wrangler deploy --config workers/broadcast-cron/wrangler.jsonc
-   ```
-
-Cloudflare invokes the `scheduled()` handler every minute. The Vercel endpoint
-processes the ten oldest pending broadcast recipients each time, one after another.
+```sh
+npx wrangler secret put CRON_SECRET
+```

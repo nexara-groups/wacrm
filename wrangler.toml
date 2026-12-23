@@ -1,5 +1,5 @@
 name = "wacrm"
-main = ".open-next/worker.js"
+main = "cloudflare-worker.ts"
 compatibility_date = "2025-03-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -30,6 +30,11 @@ migrations_dir = "db/migrations/d1"
 [[queues.producers]]
 binding = "NEXARA_QUEUE"
 queue = "wacrm-jobs"
+
+[[queues.consumers]]
+queue = "wacrm-jobs"
+max_batch_size = 10
+max_retries = 3
 
 [[r2_buckets]]
 binding = "MEDIA_BUCKET"

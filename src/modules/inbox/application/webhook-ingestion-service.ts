@@ -7,6 +7,7 @@ import type { InboxRepository } from "../domain/repositories";
 import { composeRejectionReason } from "../../templates/domain/rejection-reason";
 import type { BroadcastsService } from "../../broadcasts/application/broadcasts-service";
 import type { MetaMessagingClient } from "../domain/types";
+import { formatMetaStatusError } from "../domain/meta-status-error";
 
 export interface TokenCrypto {
   decrypt(payload: string): Promise<string>;
@@ -24,7 +25,12 @@ interface WebhookPayload {
         statuses?: Array<{
           id?: string;
           status?: string;
-          errors?: Array<{ message?: string; title?: string; error_data?: { details?: string } }>;
+          errors?: Array<{
+            code?: number | string;
+            message?: string;
+            title?: string;
+            error_data?: { details?: string };
+          }>;
         }>;
         event?: string;
         message_template_name?: string;
@@ -72,13 +78,9 @@ export class WebhookIngestionService {
         if (!value) continue;
         for (const status of value.statuses ?? []) {
           if (status.id && status.status) {
-            await this.inbox.updateStatusByWamid({ tenantId }, status.id, status.status);
-            const failure =
-              status.errors?.[0]?.error_data?.details ??
-              status.errors?.[0]?.message ??
-              status.errors?.[0]?.title ??
-              null;
-            await this.broadcasts.applyRecipientStatus(tenantId, status.id, status.status, failure);
+            const failure = formatMetaStatusError(status.errors?.[0]);
+            await this.inbox.updateStatusByWamid({ tenantId }, status.id, status.status, failure);
+            await this.broadcasts.applyRecipientStatus(tenantId, status.id, status.status, failure.message);
           }
         }
         for (const message of value.messages ?? []) {
@@ -175,6 +177,8 @@ export class WebhookIngestionService {
         replyToWamid: context?.id ?? null,
         payloadJson: JSON.stringify(message),
         status: "delivered",
+        errorCode: null,
+        errorMessage: null,
         createdAt: timestamp,
       },
     );

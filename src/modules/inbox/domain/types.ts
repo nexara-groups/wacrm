@@ -31,6 +31,8 @@ export interface MessageRecord {
   readonly replyToWamid: string | null;
   readonly payloadJson: string | null;
   readonly status: string;
+  readonly errorCode: string | null;
+  readonly errorMessage: string | null;
   readonly createdAt: string;
   readonly reactions: readonly { emoji: string; actorId: string | null }[];
 }

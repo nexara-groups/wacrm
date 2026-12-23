@@ -152,7 +152,18 @@ export class BroadcastsService {
     if (!broadcast) return;
     const connection = await this.connections.findActive({ tenantId });
     if (!connection) {
+      const pending = await this.broadcasts.listPendingRecipients({ tenantId }, broadcastId);
+      for (const recipient of pending) {
+        await this.broadcasts.markRecipient(
+          { tenantId },
+          recipient.id,
+          "failed",
+          undefined,
+          "WhatsApp is not connected.",
+        );
+      }
       await this.broadcasts.updateStatus({ tenantId }, broadcastId, "failed");
+      await this.broadcasts.refreshCounts({ tenantId }, broadcastId);
       return;
     }
     await this.throttle(tenantId);
@@ -202,10 +213,20 @@ export class BroadcastsService {
 
   async processDue(): Promise<number> {
     const due = await this.broadcasts.dueBroadcasts(new Date().toISOString());
+    let processed = 0;
     for (const item of due) {
+      const current = await this.broadcasts.get({ tenantId: item.tenantId }, item.id);
+      if (!current) continue;
+      if (current.status === "scheduled" || current.status === "queued") {
+        const claimed = await this.broadcasts.claimDueBroadcast({ tenantId: item.tenantId }, item.id);
+        if (!claimed) continue;
+      } else if (current.status !== "sending") {
+        continue;
+      }
       await this.processBroadcast(item.tenantId, item.id);
+      processed += 1;
     }
-    return due.length;
+    return processed;
   }
 
   verifyCronSecret(header: string | null): Result<true> {

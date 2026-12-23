@@ -39,6 +39,8 @@ interface MessageRow extends Row {
   reply_to_wamid: string | null;
   payload_json: string | null;
   status: string;
+  error_code?: string | null;
+  error_message?: string | null;
   created_at: string;
 }
 
@@ -207,12 +209,34 @@ export class SqlInboxRepository implements InboxRepository {
     return this.withReactions(tenant, saved.rows[0]);
   }
 
-  async updateStatusByWamid(tenant: TenantContext, wamid: string, status: string): Promise<void> {
-    await this.db.query(`update messages set status = $3 where tenant_id = $1 and wamid = $2`, [
-      tenant.tenantId,
-      wamid,
-      status,
-    ]);
+  async updateStatusByWamid(
+    tenant: TenantContext,
+    wamid: string,
+    status: string,
+    error?: { code?: string | null; message?: string | null },
+  ): Promise<void> {
+    try {
+      await this.db.query(
+        `update messages set
+           status = $3,
+           error_code = case when $3 = 'failed' then $4 else error_code end,
+           error_message = case when $3 = 'failed' then $5 else error_message end
+         where tenant_id = $1 and wamid = $2
+           and (
+             $3 = 'failed'
+             or case status when 'read' then 3 when 'delivered' then 2 when 'sent' then 1 else 0 end
+               <= case $3 when 'read' then 3 when 'delivered' then 2 when 'sent' then 1 else 0 end
+           )`,
+        [tenant.tenantId, wamid, status, error?.code ?? null, error?.message ?? null],
+      );
+    } catch (cause) {
+      if (!isMissingMessageErrorColumn(cause)) throw cause;
+      await this.db.query(`update messages set status = $3 where tenant_id = $1 and wamid = $2`, [
+        tenant.tenantId,
+        wamid,
+        status,
+      ]);
+    }
   }
 
   async addReaction(tenant: TenantContext, messageId: string, emoji: string, actorId: string | null): Promise<void> {
@@ -296,10 +320,28 @@ export class SqlInboxRepository implements InboxRepository {
       replyToWamid: row.reply_to_wamid,
       payloadJson: row.payload_json,
       status: row.status,
+      errorCode: row.error_code ?? null,
+      errorMessage: row.error_message ?? null,
       createdAt: row.created_at,
       reactions: reactions.rows.map((item) => ({ emoji: item.emoji, actorId: item.actor_id })),
     };
   }
+}
+
+function isMissingMessageErrorColumn(error: unknown): boolean {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (current instanceof Error) {
+      parts.push(current.message);
+      current = current.cause;
+      continue;
+    }
+    parts.push(String(current));
+    break;
+  }
+  const text = parts.join(" ");
+  return /(error_code|error_message)/i.test(text) && /(no such column|no column named)/i.test(text);
 }
 
 function toConversation(row: ConversationRow): ConversationRecord {

@@ -150,12 +150,30 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
     );
     const counts = Object.fromEntries(rows.map((row) => [row.status, Number(row.count)]));
     const sent = (counts.sent ?? 0) + (counts.delivered ?? 0) + (counts.read ?? 0);
-    await this.updateStatus(tenant, broadcastId, (await this.get(tenant, broadcastId))?.status ?? "sent", {
+    const failed = counts.failed ?? 0;
+    const pending = (counts.queued ?? 0) + (counts.pending ?? 0) + (counts.sending ?? 0);
+    const current = (await this.get(tenant, broadcastId))?.status ?? "sent";
+    const status =
+      pending === 0 && current !== "draft" && current !== "scheduled" && current !== "failed"
+        ? failed > 0
+          ? "completed_with_errors"
+          : "completed"
+        : current;
+    await this.updateStatus(tenant, broadcastId, status, {
       sentCount: sent,
       deliveredCount: (counts.delivered ?? 0) + (counts.read ?? 0),
       readCount: counts.read ?? 0,
-      failedCount: counts.failed ?? 0,
+      failedCount: failed,
     });
+  }
+
+  async claimDueBroadcast(tenant: TenantContext, broadcastId: string): Promise<boolean> {
+    const result = await this.db.query(
+      `update broadcasts set status = 'sending', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where tenant_id = $1 and id = $2 and status in ('scheduled', 'queued')`,
+      [tenant.tenantId, broadcastId],
+    );
+    return result.rowCount > 0;
   }
 
   async resetFailedRecipients(tenant: TenantContext, broadcastId: string): Promise<number> {
@@ -171,7 +189,7 @@ export class SqlBroadcastsRepository implements BroadcastsRepository {
   async dueBroadcasts(nowIso: string): Promise<Array<{ tenantId: string; id: string }>> {
     const { rows } = await this.db.query<{ tenant_id: string; id: string }>(
       `select tenant_id, id from broadcasts
-       where status in ('scheduled', 'queued') and (scheduled_at is null or scheduled_at <= $1)
+       where status in ('scheduled', 'queued', 'sending') and (scheduled_at is null or scheduled_at <= $1)
        /* no-tenant */`,
       [nowIso],
     );

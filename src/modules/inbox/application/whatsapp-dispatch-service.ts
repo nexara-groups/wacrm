@@ -208,6 +208,8 @@ export class WhatsAppDispatchService {
         replyToWamid: sent.replyToWamid ?? null,
         payloadJson: sent.payloadJson ?? null,
         status: "sent",
+        errorCode: null,
+        errorMessage: null,
       },
     );
     const conversation = await this.inbox.getConversation({ tenantId }, conversationId);

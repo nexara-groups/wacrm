@@ -163,7 +163,7 @@ export function BroadcastDetailScreen({ id }: { id: string }) {
                 <td className="p-3">{recipient.sentAt ?? "—"}</td>
                 <td className="p-3">{recipient.deliveredAt ?? "—"}</td>
                 <td className="p-3">{recipient.readAt ?? "—"}</td>
-                <td className="p-3">{recipient.errorMessage ?? "—"}</td>
+                <td className="p-3">{recipient.status === "failed" ? (recipient.errorMessage || "Delivery failed") : (recipient.errorMessage ?? "—")}</td>
               </tr>
             ))}
           </tbody>

@@ -144,5 +144,26 @@ describe("Broadcasts audience, recipients, and webhook status", () => {
     const failed = await service.listRecipients(owner(), created.value.id);
     expect(failed.ok && failed.value[0]?.status).toBe("failed");
     expect(failed.ok && failed.value[0]?.errorMessage).toMatch(/undeliverable/);
+    const campaign = await service.get(owner(), created.value.id);
+    expect(campaign.ok && campaign.value.failedCount).toBe(1);
+    expect(campaign.ok && campaign.value.status).toBe("completed_with_errors");
+  });
+
+  it("does not regress a read recipient back to delivered", async () => {
+    const { service } = await seed();
+    const created = await service.create(owner(), {
+      name: "Launch",
+      templateName: "hello_world",
+      audience: { type: "contacts", contactIds: ["c1"] },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    await service.applyRecipientStatus("tenant_1", "wamid.broadcast.1", "read");
+    await service.applyRecipientStatus("tenant_1", "wamid.broadcast.1", "delivered");
+    const recipients = await service.listRecipients(owner(), created.value.id);
+    expect(recipients.ok && recipients.value[0]?.status).toBe("read");
+    const campaign = await service.get(owner(), created.value.id);
+    expect(campaign.ok && campaign.value.readCount).toBe(1);
+    expect(campaign.ok && campaign.value.status).toBe("completed");
   });
 });

@@ -58,6 +58,7 @@ import { SignupService } from "../modules/auth/application/signup-service";
 import { SqlTeamRepository } from "../modules/team/infrastructure/sql-team-repository";
 import { TeamService } from "../modules/team/application/team-service";
 import type { ContactCreated, InboundMessageReceived } from "./events/events";
+import { webhookHasInboundMessages } from "../modules/inbox/domain/meta-status-error";
 
 export interface Repositories {
   readonly users: UserAuthRepository;
@@ -210,6 +211,7 @@ export function createServices(
   events.subscribe<WhatsAppWebhookReceived>("WhatsAppWebhookReceived", async (event) => {
     if (!event.tenantId) return;
     await ingestion.ingest(event.tenantId, event.payload);
+    if (!webhookHasInboundMessages(event.payload)) return;
     const conversations = await inboxRepo.listConversations({ tenantId: event.tenantId }, "all", "system");
     const latest = conversations[0];
     if (latest?.lastMessageText) {

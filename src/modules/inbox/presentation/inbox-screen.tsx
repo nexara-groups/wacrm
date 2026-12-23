@@ -23,6 +23,8 @@ interface Message {
   contentText: string | null;
   mediaUrl: string | null;
   status: string;
+  errorCode?: string | null;
+  errorMessage?: string | null;
   replyToWamid: string | null;
   createdAt: string;
 }
@@ -247,6 +249,9 @@ export function InboxScreen() {
               {message.mediaUrl ? <a href={message.mediaUrl} className="underline">Media</a> : null}
               <p>{message.contentText}</p>
               <p className="text-[10px] opacity-70">{message.status}</p>
+              {message.status === "failed" && message.errorMessage ? (
+                <p className="mt-1 text-[11px] text-[var(--nx-error)]">{message.errorMessage}</p>
+              ) : null}
             </div>
           ))}
         </div>
