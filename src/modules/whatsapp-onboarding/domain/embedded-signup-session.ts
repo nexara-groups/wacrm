@@ -10,6 +10,7 @@ export interface EmbeddedSignupSession {
   readonly wabaId: string;
   readonly phoneNumberId?: string;
   readonly businessId?: string;
+  readonly isOnBizApp?: boolean;
   readonly event: EmbeddedSignupFinishEvent;
 }
 
@@ -25,12 +26,13 @@ export function parseEmbeddedSignupMessage(data: unknown): EmbeddedSignupSession
   if (!payload || payload.type !== "WA_EMBEDDED_SIGNUP" || typeof payload.event !== "string") return null;
   if (!FINISH.has(payload.event)) return null;
   const details = payload.data && typeof payload.data === "object" ? (payload.data as Record<string, unknown>) : {};
-  const wabaId = stringField(details.waba_id);
+  const wabaId = firstId(details.messaging_account_ids) ?? stringField(details.waba_id);
   if (!wabaId) return null;
   return {
     wabaId,
     phoneNumberId: stringField(details.phone_number_id),
     businessId: stringField(details.business_id),
+    isOnBizApp: details.is_on_biz_app === true,
     event: payload.event as EmbeddedSignupFinishEvent,
   };
 }
@@ -71,4 +73,9 @@ export class EmbeddedSignupGate {
 
 function stringField(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function firstId(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return stringField(value[0]);
 }

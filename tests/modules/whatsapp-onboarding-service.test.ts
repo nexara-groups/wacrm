@@ -131,6 +131,20 @@ describe("WhatsappOnboardingService", () => {
     expect(meta.subscribeWaba).toHaveBeenCalledWith("waba_1", "meta-token");
   });
 
+  it("skips registration when the v5 session reports is_on_biz_app", async () => {
+    const { service, meta } = await createService();
+    const result = await service.completeEmbeddedSignup(ownerContext(), {
+      code: "auth-code",
+      wabaId: "msg_acct_1",
+      phoneNumberId: "pn_1",
+      finishEvent: "FINISH",
+      isOnBizApp: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(meta.registerPhone).not.toHaveBeenCalled();
+    expect(meta.subscribeWaba).toHaveBeenCalledWith("msg_acct_1", "meta-token");
+  });
+
   it("skips registration when Meta reports the number is already on the WhatsApp Business app", async () => {
     const { service, meta } = await createService();
     meta.getPhoneInfo = vi.fn(async () => ({

@@ -31,6 +31,7 @@ export interface EmbeddedSignupInput {
   readonly businessId?: string;
   readonly pin?: string;
   readonly finishEvent?: string;
+  readonly isOnBizApp?: boolean;
 }
 
 export interface ManualConnectInput {
@@ -84,6 +85,7 @@ export class WhatsappOnboardingService {
           pin: input.pin,
           method: "embedded_signup",
           finishEvent: input.finishEvent,
+          isOnBizApp: input.isOnBizApp,
         }),
       );
     } catch (error) {
@@ -261,10 +263,16 @@ export class WhatsappOnboardingService {
       pin?: string;
       method: OnboardingMethod;
       finishEvent?: string;
+      isOnBizApp?: boolean;
     },
   ): Promise<ConnectionStatusView> {
     const phone = await this.meta.getPhoneInfo(input.phoneNumberId, input.accessToken);
-    if (!shouldSkipPhoneRegistration({ finishEvent: input.finishEvent, isOnBizApp: phone.isOnBizApp })) {
+    if (
+      !shouldSkipPhoneRegistration({
+        finishEvent: input.finishEvent,
+        isOnBizApp: input.isOnBizApp === true || phone.isOnBizApp === true,
+      })
+    ) {
       await this.meta.registerPhone(input.phoneNumberId, input.accessToken, resolveRegistrationPin(input.pin));
     }
     await this.meta.subscribeWaba(input.wabaId, input.accessToken);

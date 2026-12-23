@@ -13,6 +13,7 @@ export async function POST(request: Request) {
     pin?: string;
     finish_event?: string;
     event?: string;
+    is_on_biz_app?: boolean;
   };
   const result = await services.whatsappOnboarding.completeEmbeddedSignup(ctx, {
     code: body.code ?? "",
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
     businessId: body.business_id,
     pin: body.pin,
     finishEvent: body.finish_event ?? body.event,
+    isOnBizApp: body.is_on_biz_app === true,
   });
   return jsonResult(result);
 }

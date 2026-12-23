@@ -10,10 +10,7 @@ import {
   parseEmbeddedSignupMessage,
   type EmbeddedSignupSession,
 } from "../domain/embedded-signup-session";
-import {
-  embeddedSignupLoginOptions,
-  type EmbeddedSignupLaunchMode,
-} from "../domain/embedded-signup-launch";
+import { embeddedSignupLoginOptions, shouldSkipPhoneRegistration } from "../domain/embedded-signup-launch";
 
 const SESSION_WAIT_MS = 8000;
 
@@ -23,12 +20,10 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
   const [sdkReady, setSdkReady] = useState(false);
   const [session, setSession] = useState<EmbeddedSignupSession | null>(null);
   const [pin, setPin] = useState("");
-  const [mode, setMode] = useState<EmbeddedSignupLaunchMode>("cloud_api");
   const [status, setStatus] = useState("Waiting for Facebook SDK");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const pinRef = useRef(pin);
-  const modeRef = useRef(mode);
   const onConnectedRef = useRef(onConnected);
   const gateRef = useRef<EmbeddedSignupGate | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,10 +31,6 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
   useEffect(() => {
     pinRef.current = pin;
   }, [pin]);
-
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
 
   useEffect(() => {
     onConnectedRef.current = onConnected;
@@ -50,7 +41,7 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
       if (waitTimer.current) clearTimeout(waitTimer.current);
       setSession(info);
       setStatus("Embedded Signup finished. Completing the server exchange.");
-      void postEmbeddedSignup(code, info, pinRef.current, modeRef.current, {
+      void postEmbeddedSignup(code, info, pinRef.current, {
         setPending,
         setError,
         setStatus,
@@ -89,10 +80,8 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
     [sdkReady, appId, configId, session],
   );
 
-  function launch(nextMode: EmbeddedSignupLaunchMode) {
+  function launch() {
     setError(null);
-    setMode(nextMode);
-    modeRef.current = nextMode;
     if (!window.FB || !gateRef.current) {
       setError("Facebook SDK is not ready yet.");
       return;
@@ -113,7 +102,7 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
           }
         }, SESSION_WAIT_MS);
       },
-      embeddedSignupLoginOptions(configId, nextMode),
+      embeddedSignupLoginOptions(configId),
     );
   }
 
@@ -130,30 +119,22 @@ export function EmbeddedSignupPanel({ onConnected }: { onConnected: () => void }
         }}
       />
       <p className="text-sm text-muted-foreground">{status}</p>
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="space-y-2 rounded-lg border p-3">
-          <p className="font-medium">New / Cloud API number</p>
-          <p className="text-sm text-muted-foreground">
-            Create or connect a Cloud API number. This flow registers the number with a 6-digit PIN.
+      <div className="space-y-3 rounded-lg border p-3">
+        <p className="font-medium">Connect WhatsApp</p>
+        <p className="text-sm text-muted-foreground">
+          Connect either a new Cloud API number or an existing WhatsApp Business App number. Existing Business App
+          numbers stay usable in the app, and Coexistence skips Cloud API PIN registration automatically.
+        </p>
+        <div className="space-y-2">
+          <Label htmlFor="es-pin">Optional 6-digit PIN</Label>
+          <Input id="es-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} inputMode="numeric" />
+          <p className="text-xs text-muted-foreground">
+            Used only for new Cloud API numbers. Leave blank to generate a 6-digit PIN automatically.
           </p>
-          <div className="space-y-2">
-            <Label htmlFor="es-pin">Optional 6-digit PIN</Label>
-            <Input id="es-pin" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={6} inputMode="numeric" />
-            <p className="text-xs text-muted-foreground">Leave blank to generate a 6-digit PIN automatically.</p>
-          </div>
-          <Button onClick={() => launch("cloud_api")} disabled={!sdkReady || !configId || pending}>
-            {pending && mode === "cloud_api" ? "Connecting…" : "Connect Cloud API number"}
-          </Button>
         </div>
-        <div className="space-y-2 rounded-lg border p-3">
-          <p className="font-medium">Existing WhatsApp Business App (Coexistence)</p>
-          <p className="text-sm text-muted-foreground">
-            Connect a number already used in the WhatsApp Business App. Meta keeps the app usable and this flow skips Cloud API PIN registration.
-          </p>
-          <Button onClick={() => launch("business_app")} disabled={!sdkReady || !configId || pending}>
-            {pending && mode === "business_app" ? "Connecting…" : "Connect WhatsApp Business App"}
-          </Button>
-        </div>
+        <Button onClick={launch} disabled={!sdkReady || !configId || pending}>
+          {pending ? "Connecting…" : "Connect WhatsApp"}
+        </Button>
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="rounded-lg border bg-muted/40 p-3">
@@ -174,7 +155,6 @@ async function postEmbeddedSignup(
   code: string,
   info: EmbeddedSignupSession,
   pin: string,
-  mode: EmbeddedSignupLaunchMode,
   ui: {
     setPending: (value: boolean) => void;
     setError: (value: string | null) => void;
@@ -184,7 +164,10 @@ async function postEmbeddedSignup(
 ) {
   ui.setPending(true);
   ui.setError(null);
-  const coexistence = mode === "business_app" || info.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
+  const coexistence = shouldSkipPhoneRegistration({
+    finishEvent: info.event,
+    isOnBizApp: info.isOnBizApp,
+  });
   const response = await fetch("/api/whatsapp/onboarding/embedded-signup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -195,6 +178,7 @@ async function postEmbeddedSignup(
       business_id: info.businessId,
       pin: coexistence ? undefined : pin || undefined,
       finish_event: info.event,
+      is_on_biz_app: info.isOnBizApp === true,
     }),
   });
   const data = (await response.json()) as { error?: string };
