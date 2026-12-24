@@ -5,6 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { IconPlus, IconSend } from "@/shared/ui/animated-icons";
+import {
+  beginTextSend,
+  createPendingOutbound,
+  markPendingFailed,
+  reconcilePendingSuccess,
+  restoreFailedComposerText,
+  visibleThreadMessages,
+  type ComposerMessage,
+  type PendingOutbound,
+} from "../domain/composer-send";
 
 interface Conversation {
   id: string;
@@ -16,18 +26,7 @@ interface Conversation {
   lastMessageText: string | null;
   lastCustomerMessageAt: string | null;
 }
-interface Message {
-  id: string;
-  senderType: string;
-  contentType: string;
-  contentText: string | null;
-  mediaUrl: string | null;
-  status: string;
-  errorCode?: string | null;
-  errorMessage?: string | null;
-  replyToWamid: string | null;
-  createdAt: string;
-}
+type Message = ComposerMessage;
 interface QuickReply { id: string; title: string; body: string }
 interface ContactOption {
   id: string;
@@ -48,6 +47,7 @@ export function InboxScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [pending, setPending] = useState<PendingOutbound[]>([]);
   const [windowOpen, setWindowOpen] = useState(false);
   const [text, setText] = useState("");
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
@@ -61,8 +61,20 @@ export function InboxScreen() {
   const [composerError, setComposerError] = useState<string | null>(null);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const composerRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef(text);
+  const activeIdRef = useRef(activeId);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
 
   const active = conversations.find((item) => item.id === activeId) ?? null;
+  const threadMessages = visibleThreadMessages(messages, pending, activeId);
   const countdown = useMemo(() => {
     if (!active?.lastCustomerMessageAt) return "No customer message yet";
     const remaining = 24 * 60 * 60 * 1000 - (Date.now() - new Date(active.lastCustomerMessageAt).getTime());
@@ -89,8 +101,9 @@ export function InboxScreen() {
   }
 
   async function openThread(id: string) {
+    activeIdRef.current = id;
     setActiveId(id);
-    setComposerError(null);
+    if (id !== activeId) setComposerError(null);
     const response = await fetch(`/api/inbox/conversations/${id}`);
     if (!response.ok) return;
     const data = (await response.json()) as { messages: Message[]; windowOpen: boolean; conversation: Conversation };
@@ -164,28 +177,77 @@ export function InboxScreen() {
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
-  async function sendPayload(body: BodyInit, headers?: HeadersInit) {
-    if (!activeId) return false;
-    setComposerError(null);
-    const response = await fetch(`/api/inbox/conversations/${activeId}/messages`, {
+  function writeComposer(next: string) {
+    textRef.current = next;
+    setText(next);
+  }
+
+  async function postMessage(conversationId: string, body: BodyInit, headers?: HeadersInit) {
+    const response = await fetch(`/api/inbox/conversations/${conversationId}/messages`, {
       method: "POST",
       headers,
       body,
     });
     if (!response.ok) {
       const data = (await response.json().catch(() => ({}))) as { error?: string };
-      setComposerError(data.error ?? "Could not send the message.");
-      return false;
+      return { ok: false as const, error: data.error ?? "Could not send the message." };
     }
-    await openThread(activeId);
-    return true;
+    return { ok: true as const, message: (await response.json()) as Message };
+  }
+
+  async function finishSend(
+    conversationId: string,
+    pendingItem: PendingOutbound,
+    result: { ok: true; message: Message } | { ok: false; error: string },
+    failedText?: string,
+  ) {
+    if (!result.ok) {
+      const restoreText =
+        Boolean(failedText) && activeIdRef.current === conversationId && !textRef.current.trim();
+      setPending((items) =>
+        restoreText
+          ? items.filter((item) => item.id !== pendingItem.id)
+          : items.map((item) => (item.id === pendingItem.id ? markPendingFailed(item, result.error) : item)),
+      );
+      if (activeIdRef.current === conversationId) {
+        setComposerError(result.error);
+        if (failedText) writeComposer(restoreFailedComposerText(textRef.current, failedText));
+      }
+      return;
+    }
+    setPending((items) => items.filter((item) => item.id !== pendingItem.id));
+    if (activeIdRef.current === conversationId) {
+      setMessages((current) => reconcilePendingSuccess(current, [], pendingItem.id, result.message).messages);
+      void loadList();
+    }
+  }
+
+  async function sendPayload(
+    conversationId: string,
+    body: BodyInit,
+    pendingItem: PendingOutbound,
+    headers?: HeadersInit,
+    failedText?: string,
+  ) {
+    setComposerError(null);
+    setPending((items) => [...items, pendingItem]);
+    const result = await postMessage(conversationId, body, headers);
+    await finishSend(conversationId, pendingItem, result, failedText);
   }
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (!activeId || !text.trim()) return;
-    const sent = await sendPayload(JSON.stringify({ text }), { "Content-Type": "application/json" });
-    if (sent) setText("");
+    const conversationId = activeIdRef.current;
+    const started = conversationId ? beginTextSend({ conversationId, text: textRef.current }) : null;
+    if (!conversationId || !started) return;
+    writeComposer(started.nextText);
+    await sendPayload(
+      conversationId,
+      JSON.stringify({ text: started.payload }),
+      started.pending,
+      { "Content-Type": "application/json" },
+      started.payload,
+    );
   }
 
   return (
@@ -236,7 +298,7 @@ export function InboxScreen() {
           ) : null}
         </div>
         <div className="flex-1 space-y-2 overflow-auto p-3">
-          {messages.map((message) => (
+          {threadMessages.map((message) => (
             <div
               key={message.id}
               className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
@@ -261,7 +323,7 @@ export function InboxScreen() {
               {quickReplies
                 .filter((item) => item.title.includes(text.slice(1)) || item.body.includes(text.slice(1)))
                 .map((item) => (
-                  <button key={item.id} type="button" className="block" onClick={() => setText(item.body)}>
+                  <button key={item.id} type="button" className="block" onClick={() => writeComposer(item.body)}>
                     /{item.title}
                   </button>
                 ))}
@@ -275,7 +337,7 @@ export function InboxScreen() {
               ref={composerRef}
               className="min-w-0 flex-1"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => writeComposer(e.target.value)}
               placeholder="Type a message or / for quick replies"
               disabled={!active}
             />
@@ -286,7 +348,7 @@ export function InboxScreen() {
                 setComposerError(data.error ?? "Could not draft a reply.");
                 return;
               }
-              if (data.text) setText(data.text);
+              if (data.text) writeComposer(data.text);
             }}>Draft with AI</Button>
             <Button type="submit" className="nx-icon-host" disabled={!active}><IconSend /> Send</Button>
           </div>
@@ -294,12 +356,20 @@ export function InboxScreen() {
             <select
               className="h-11 rounded-lg border border-[var(--hairline)] bg-transparent px-2 text-sm"
               onChange={(e) => {
-                if (!activeId || !e.target.value) return;
+                const conversationId = activeIdRef.current;
+                if (!conversationId || !e.target.value) return;
                 const templateName = e.target.value;
                 e.target.value = "";
-                void sendPayload(JSON.stringify({ type: "template", templateName, language: "en_US" }), {
-                  "Content-Type": "application/json",
-                });
+                void sendPayload(
+                  conversationId,
+                  JSON.stringify({ type: "template", templateName, language: "en_US" }),
+                  createPendingOutbound({
+                    conversationId,
+                    contentType: "template",
+                    contentText: templateName,
+                  }),
+                  { "Content-Type": "application/json" },
+                );
               }}
             >
               <option value="">Send template</option>
@@ -308,13 +378,24 @@ export function InboxScreen() {
               ))}
             </select>
             <Input
+              ref={fileRef}
               type="file"
               onChange={(e) => {
+                const conversationId = activeIdRef.current;
                 const file = e.target.files?.[0];
-                if (!file || !activeId) return;
+                if (!file || !conversationId) return;
                 const form = new FormData();
                 form.set("file", file);
-                void sendPayload(form);
+                if (fileRef.current) fileRef.current.value = "";
+                void sendPayload(
+                  conversationId,
+                  form,
+                  createPendingOutbound({
+                    conversationId,
+                    contentType: file.type.startsWith("image/") ? "image" : "document",
+                    contentText: file.name,
+                  }),
+                );
               }}
             />
           </div>
