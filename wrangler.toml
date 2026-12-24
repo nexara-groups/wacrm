@@ -1,5 +1,5 @@
 name = "wacrm"
-main = ".open-next/worker.js"
+main = "cloudflare-worker.ts"
 compatibility_date = "2025-03-01"
 compatibility_flags = ["nodejs_compat"]
 
@@ -22,18 +22,34 @@ binding = "NEXARA_KV"
 id = "209d50b154d5407590fc2fbc82a29e09"
 
 [[d1_databases]]
-binding = "NEXARA_DB"
+binding = "DB"
 database_name = "wacrm-db"
 database_id = "ee1f1c45-d4f2-4bdb-8153-7c81eec8919d"
+migrations_dir = "db/migrations/d1"
 
 [[queues.producers]]
 binding = "NEXARA_QUEUE"
 queue = "wacrm-jobs"
+
+[[queues.consumers]]
+queue = "wacrm-jobs"
+max_batch_size = 10
+max_retries = 3
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "wacrm-media"
 
 [triggers]
 crons = ["* * * * *"]
 
 [vars]
 APP_ENV = "production"
-NEXT_PUBLIC_APP_LOCALE = "en"
+PLATFORM_PROVIDER = "cloudflare"
+DATABASE_PROVIDER = "d1"
+AUTH_PROVIDER = "jwt"
+STORAGE_PROVIDER = "r2"
+AUTH_ISSUER = "nexara-wacrm"
+AUTH_AUDIENCE = "nexara-wacrm"
 NEXT_PUBLIC_SITE_URL = "https://wacrm.nexaragroups.com"
+ALLOW_PUBLIC_SIGNUP = "true"
